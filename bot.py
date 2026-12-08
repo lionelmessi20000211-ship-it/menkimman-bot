@@ -1,4 +1,4 @@
-import asyncio
+iimport asyncio
 import html
 import json
 import os
@@ -25,6 +25,7 @@ STATS_FILE = "stats.json"
 # 2. O'yin vaqt chegaralari (soniyalarda)
 TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
 VOTE_TIMEOUT = 20   # Guruhda ovoz berish vaqti
+MAX_MISSED_TURNS = 3
 
 # 3. Hamma biladigan saralangan mashhur obraz, shaxs, narsa va sportchilar
 # Format: (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
@@ -57,6 +58,9 @@ ROLES: list[tuple[str, str, str]] = [
     ("Po (Kung-fu Panda)", "Kung-fu ustasi bo‘lgan semiz va quvnoq panda.", "general"),
     ("Usta Shifu", "Poni kung-fuga o‘rgatgan ustoz.", "general"),
     ("Usta Ugvey", "«Kung-fu Panda»dagi donishmand keksa toshbaqa.", "general"),
+    ("Tay Lung", "Usta Shifuning sobiq shogirdi, qamoqdan qochgan qudratli qor qoploni (1-qism yovuzi).", "general"),
+    ("Lord Shen", "To‘p qurollari yaratgan va pandalarga qarshi chiqqan ayyor oq tovus (2-qism yovuzi).", "general"),
+    ("General Kay", "Ruhlar olamidan qaytib, ustalarning chi kuchini o‘g‘irlagan yashil ko‘zli yovuz ho‘kiz (3-qism yovuzi).", "general"),
     ("Chaqmoq Makvin", "«Tachki» multfilmidagi 95-raqamli poygachi mashina.", "general"),
     ("Metr (Tachki)", "Makvinning sodiq evakuator do‘sti.", "general"),
     ("Vudi (O‘yinchoqlar tarixi)", "Kovboy shlyapali o‘yinchoq yetakchi.", "general"),
@@ -73,6 +77,11 @@ ROLES: list[tuple[str, str, str]] = [
     ("Minyon", "Sariq, kichkina va kulgili multfilm jonzoti.", "general"),
     ("Masha (Masha va Ayiq)", "Ayiqqa tinchlik bermaydigan sho‘x qizaloq.", "general"),
     ("Ayiq (Masha va Ayiq)", "Mashaning mehribon va sabrli do‘sti.", "general"),
+    ("Bo‘ri (Nu, pogodi!)", "Quyonni quvadigan mashhur multfilm qahramoni.", "general"),
+    ("Quyon (Nu, pogodi!)", "Bo‘ridan doim qochib qutuladigan mashhur multfilm qahramoni.", "general"),
+    ("Gargamel", "Smurflarni tutmoqchi bo‘ladigan kulgili va ayyor jodugar.", "general"),
+    ("Smurf ota", "Smurflar qishlog‘ining oqsoqol va donishmand rahbari.", "general"),
+    ("Sonik", "Yashin tezligida yuguradigan ko‘k tipratikan.", "general"),
     ("Pikachu", "Elektr kuchiga ega eng mashhur sariq pokemon.", "general"),
     ("Naruto", "Xokage bo‘lishni orzu qilgan mashhur anime ninja.", "general"),
     ("Ben 10", "Sehrli soati orqali o‘zga sayyoraliklarga aylanadigan bola.", "general"),
@@ -127,6 +136,13 @@ ROLES: list[tuple[str, str, str]] = [
     ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
     ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
     ("Chingizxon", "Mo‘g‘ul imperiyasi asoschisi.", "general"),
+    ("Aleksandr Makedonskiy (Iskandar Zulqarnayn)", "Dunyoning katta qismini zabt etgan mashhur yunon sarkardasi.", "general"),
+    ("Yuliy Sezar", "Qadimgi Rimning eng mashhur sarkardasi va hukmdori.", "general"),
+    ("Avraam Linkoln", "AQShda qullikni bekor qilgan mashhur prezident.", "general"),
+    ("Jorj Vashington", "AQShning birinchi prezidenti.", "general"),
+    ("Mahatma Gandi", "Hindiston mustaqilligi uchun tinch yo‘l bilan kurashgan yetakchi.", "general"),
+    ("Arximed", "«Evrika!» deya mashhur bo‘lgan qadimgi yunon olimi.", "general"),
+    ("Kristofor Kolumb", "Amerikani kashf etgan mashhur dengiz sayyohi.", "general"),
     ("Napoleon Bonapart", "Mashhur fransuz imperatori va sarkardasi.", "general"),
     ("Adolf Gitler", "Ikkinchi jahon urushi davridagi Germaniya rahbari.", "general"),
     ("Kleopatra", "Qadimgi Misrning mashhur malikasi.", "general"),
@@ -144,6 +160,7 @@ ROLES: list[tuple[str, str, str]] = [
     ("Teylor Svift", "Dunyoning eng mashhur zamonaviy pop qo‘shiqchilaridan biri.", "general"),
     ("Shakira", "Mashhur kolumbiyalik qo‘shiqchi.", "general"),
     ("Eminem", "Eng mashhur reper va qo‘shiqchi.", "general"),
+    ("Robert Dauni (kichik)", "«Temir odam» va «Sherlok Xolms» rollari bilan mashhur aktyor.", "general"),
     ("Leonardo Di Kaprio", "«Titanik» yulduzi bo‘lgan mashhur aktyor.", "general"),
     ("Jonni Depp", "Jek Chittak rolini o‘ynagan mashhur aktyor.", "general"),
     ("Tom Kruz", "«Uddalab bo‘lmas topshiriq» filmlari yulduzi.", "general"),
@@ -160,6 +177,7 @@ ROLES: list[tuple[str, str, str]] = [
     ("Burak O‘zchivit", "Turk seriallari orqali juda mashhur bo‘lgan aktyor.", "general"),
     ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
     ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
     ("Hojiboy Tojiboyev", "Mashhur o‘zbek so‘z ustasi va qiziqchisi.", "general"),
 
     # ================= 4. KUNDALIK NARSALAR VA BUYUMLAR =================
@@ -297,12 +315,13 @@ GUIDE_TEXT = (
     f"2. Navbati kelgan o‘yinchi botning navbat xabariga <b>reply</b> qilib <b>«Ha» yoki «Yo‘q»</b> deb javob beriladigan savol yozadi (<b>{TURN_TIMEOUT} soniya</b> vaqt beriladi).\n"
     f"3. Guruhdagilar <b>✅ Ha</b> yoki <b>❌ Yo‘q</b> tugmasini bosadi (<b>{VOTE_TIMEOUT} soniya</b>). Qaysi javob ko‘p bo‘lsa, o‘sha javob to‘g‘ri hisoblanadi.\n"
     "4. Kimligingizni (yoki qanday narsa ekaningizni) topganingizda, navbatingiz kelganda <b>«💡 Javobni topdim»</b> tugmasini bosing va shu yerga javobni yozing. Guruh <b>🏆 Topdi / ❌ Topmadi</b> deb ovoz beradi!\n"
-    "5. <b>Oxirgi 1 kishi</b> topolmay qolganda o‘yin tugaydi va o‘sha o‘yinchi <b>yutqazgan</b> deb e’lon qilinadi.\n\n"
+    f"5. Ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagan o‘yinchi <b>o‘yindan chiqariladi</b> va yutqazgan hisoblanadi.\n"
+    "6. <b>Oxirgi 1 kishi</b> topolmay qolganda o‘yin tugaydi va o‘sha o‘yinchi <b>yutqazgan</b> deb e’lon qilinadi.\n\n"
     "⚙️ <b>Guruhda o‘ynash tartibi:</b>\n"
     "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
     "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
     "• O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
-    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame yuboring."
+    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring."
 )
 
 START_TEXT = (
@@ -317,6 +336,12 @@ def start_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL)],
         [InlineKeyboardButton(text="📢 Kanal (yangiliklar & xatoliklar)", url=CHANNEL_URL)],
+    ])
+
+
+def continue_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="▶️ Continue", callback_data="admin_continue")]
     ])
 
 
@@ -336,6 +361,10 @@ async def is_group_admin(chat_id: int, user_id: int | None) -> bool:
         return member.status in ("administrator", "creator")
     except Exception:
         return False
+
+
+def is_player_out(player: dict) -> bool:
+    return bool(player.get("guessed") or player.get("eliminated"))
 
 
 def join_kb() -> InlineKeyboardMarkup:
@@ -386,7 +415,7 @@ def next_active_player_name(game: dict) -> str | None:
     for step in range(1, n):
         idx = (game["turn_idx"] + step) % n
         uid = game["order"][idx]
-        if not game["players"][uid]["guessed"]:
+        if not is_player_out(game["players"][uid]):
             return game["players"][uid]["name"]
     return None
 
@@ -401,7 +430,12 @@ def cancel_timer(game: dict):
 def format_summary(players: dict) -> str:
     lines = []
     for p in players.values():
-        status = f"🏆 YUTDI (+{p.get('points', 0)} ball)" if p.get("guessed") else "💀 YUTQAZDI"
+        if p.get("guessed"):
+            status = f"🏆 YUTDI (+{p.get('points', 0)} ball)"
+        elif p.get("eliminated"):
+            status = "🚫 CHIQARILDI (YUTQAZDI)"
+        else:
+            status = "💀 YUTQAZDI"
         lines.append(
             f"• <b>{esc(p['name'])}</b> — <b>{esc(p['role'])}</b> ({status})\n"
             f"  <i>{esc(p['desc'])}</i>"
@@ -420,33 +454,79 @@ async def advance_turn(chat_id: int, chat_title: str):
 
 
 async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
-    await asyncio.sleep(TURN_TIMEOUT)
-    game = games.get(chat_id)
-    if not game or game["status"] != "playing":
-        return
-    if game["turn_seq"] != turn_seq or game["phase"] != "waiting_question":
+    try:
+        await asyncio.sleep(TURN_TIMEOUT)
+    except asyncio.CancelledError:
         return
 
-    uid = current_player_id(game)
-    pending_guess.pop(uid, None)
-    name = game["players"][uid]["name"]
-    await bot.send_message(
-        chat_id,
-        f"⏱️ {mention(uid, name)} {TURN_TIMEOUT} soniyada savol bermadi. Navbat keyingisiga o‘tadi!",
-        parse_mode="HTML"
-    )
-    await advance_turn(chat_id, chat_title or game.get("chat_title") or "Guruh")
+    try:
+        game = games.get(chat_id)
+        if not game or game["status"] != "playing":
+            return
+        if game["turn_seq"] != turn_seq or game["phase"] != "waiting_question":
+            return
+
+        uid = current_player_id(game)
+        pending_guess.pop(uid, None)
+        player = game["players"][uid]
+        player["missed_turns"] = player.get("missed_turns", 0) + 1
+        name = player["name"]
+
+        if player["missed_turns"] >= MAX_MISSED_TURNS:
+            player["eliminated"] = True
+            await bot.send_message(
+                chat_id,
+                f"🚫 {mention(uid, name)} ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagani uchun "
+                f"<b>o‘yindan chiqarildi va yutqazdi</b>!\n"
+                f"Roli: <b>{esc(player['role'])}</b>\n"
+                f"<i>{esc(player['desc'])}</i>",
+                parse_mode="HTML"
+            )
+        else:
+            await bot.send_message(
+                chat_id,
+                f"⏱️ {mention(uid, name)} {TURN_TIMEOUT} soniyada savol bermadi "
+                f"({player['missed_turns']}/{MAX_MISSED_TURNS}). Navbat keyingisiga o‘tadi!",
+                parse_mode="HTML"
+            )
+
+        await advance_turn(chat_id, chat_title or game.get("chat_title") or "Guruh")
+    except Exception:
+        try:
+            await bot.send_message(
+                chat_id,
+                "⚠️ Taymerda uzilish bo‘ldi. Davom ettirish uchun /continue bosing:",
+                reply_markup=continue_kb(),
+                parse_mode="HTML"
+            )
+        except Exception:
+            pass
 
 
 async def vote_timer(chat_id: int, chat_title: str, turn_seq: int):
-    await asyncio.sleep(VOTE_TIMEOUT)
-    game = games.get(chat_id)
-    if not game or game["status"] != "playing":
-        return
-    if game["turn_seq"] != turn_seq or not game["phase"].startswith("voting_"):
+    try:
+        await asyncio.sleep(VOTE_TIMEOUT)
+    except asyncio.CancelledError:
         return
 
-    await resolve_votes(chat_id, chat_title or game.get("chat_title") or "Guruh", auto_timeout=True)
+    try:
+        game = games.get(chat_id)
+        if not game or game["status"] != "playing":
+            return
+        if game["turn_seq"] != turn_seq or not game["phase"].startswith("voting_"):
+            return
+
+        await resolve_votes(chat_id, chat_title or game.get("chat_title") or "Guruh", auto_timeout=True)
+    except Exception:
+        try:
+            await bot.send_message(
+                chat_id,
+                "⚠️ Ovoz taymerida uzilish bo‘ldi. Davom ettirish uchun /continue bosing:",
+                reply_markup=continue_kb(),
+                parse_mode="HTML"
+            )
+        except Exception:
+            pass
 
 
 async def next_turn(chat_id: int, chat_title: str):
@@ -457,7 +537,7 @@ async def next_turn(chat_id: int, chat_title: str):
     cancel_timer(game)
     safe_title = chat_title or game.get("chat_title") or "Guruh"
 
-    active = [uid for uid in game["order"] if not game["players"][uid]["guessed"]]
+    active = [uid for uid in game["order"] if not is_player_out(game["players"][uid])]
     if len(active) <= 1:
         loser_text = ""
         if len(active) == 1:
@@ -479,7 +559,7 @@ async def next_turn(chat_id: int, chat_title: str):
         games.pop(chat_id, None)
         return
 
-    while game["players"][current_player_id(game)]["guessed"]:
+    while is_player_out(game["players"][current_player_id(game)]):
         game["turn_idx"] = (game["turn_idx"] + 1) % len(game["order"])
 
     uid = current_player_id(game)
@@ -589,6 +669,27 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
         await advance_turn(chat_id, safe_title)
 
 
+async def trigger_continue(chat_id: int, chat_title: str) -> tuple[bool, str]:
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        return False, "Hozir bu guruhda faol o‘yin yo‘q."
+
+    cancel_timer(game)
+    safe_title = chat_title or game.get("chat_title") or "Guruh"
+    phase = game.get("phase")
+
+    if phase and phase.startswith("voting_"):
+        await resolve_votes(chat_id, safe_title, auto_timeout=False)
+        return True, "Ovoz berish yakunlandi va o‘yin davom ettirildi."
+
+    if is_player_out(game["players"].get(current_player_id(game), {})):
+        await advance_turn(chat_id, safe_title)
+        return True, "Navbat keyingi faol o‘yinchiga o‘tkazildi."
+
+    await next_turn(chat_id, safe_title)
+    return True, "Navbat qayta davom ettirildi."
+
+
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     record_user(message.from_user.id if message.from_user else None)
@@ -618,6 +719,35 @@ async def cmd_stats(message: Message):
         f"🏅 <b>Ballar:</b>\n{top_lines}",
         parse_mode="HTML"
     )
+
+
+@dp.message(Command("continue"))
+async def cmd_continue(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        return
+    if not await is_group_admin(message.chat.id, message.from_user.id if message.from_user else None):
+        return
+
+    ok, info = await trigger_continue(message.chat.id, message.chat.title or "Guruh")
+    await message.answer(f"▶️ {info}", parse_mode="HTML" if ok else None)
+
+
+@dp.callback_query(F.data == "admin_continue")
+async def on_admin_continue(callback: CallbackQuery):
+    if not callback.message:
+        return
+    chat_id = callback.message.chat.id
+    if not await is_group_admin(chat_id, callback.from_user.id if callback.from_user else None):
+        await callback.answer("Faqat guruh adminlari bosa oladi!", show_alert=True)
+        return
+
+    ok, info = await trigger_continue(chat_id, callback.message.chat.title or "Guruh")
+    if ok:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+    await callback.answer(info, show_alert=not ok)
 
 
 @dp.message(Command("newgame"))
@@ -696,6 +826,8 @@ async def on_join(callback: CallbackQuery):
         "role": "",
         "desc": "",
         "guessed": False,
+        "eliminated": False,
+        "missed_turns": 0,
         "points": 0,
     }
     names = "\n".join(
@@ -747,6 +879,8 @@ async def cmd_startgame(message: Message):
         used_roles.add(role)
         game["players"][uid]["role"] = role
         game["players"][uid]["desc"] = desc
+        game["players"][uid]["eliminated"] = False
+        game["players"][uid]["missed_turns"] = 0
 
     game["order"] = pids
     game["turn_idx"] = 0
@@ -824,6 +958,7 @@ async def on_found_answer(callback: CallbackQuery):
         await callback.answer("Hozir sizning navbatingiz emas!", show_alert=True)
         return
 
+    game["players"][uid]["missed_turns"] = 0
     pending_guess[uid] = chat_id
     await callback.answer("Botga shaxsiy xabarda javobingizni yozing!")
     try:
@@ -861,6 +996,7 @@ async def on_private_guess(message: Message):
 
     pending_guess.pop(uid, None)
     cancel_timer(game)
+    game["players"][uid]["missed_turns"] = 0
 
     guess_text = message.text.strip()
     game["guess_text"] = guess_text
@@ -905,6 +1041,7 @@ async def on_group_question(message: Message):
 
     pending_guess.pop(uid, None)
     cancel_timer(game)
+    game["players"][uid]["missed_turns"] = 0
 
     game["phase"] = "voting_question"
     game["current_question"] = message.text.strip()
