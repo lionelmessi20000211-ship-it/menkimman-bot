@@ -12,6 +12,8 @@ from aiogram.types import (
 
 # 1. @BotFather dan olingan tokenni shu yerga qo'ying
 BOT_TOKEN = "9172408177:AAFo5P6r0BySbH71ziWUh4-tL1GSL4o_xYw"
+CHANNEL_URL = "https://t.me/+BVCBcxFCg8MxZGEy"
+GROUP_URL = "https://t.me/menkimmanofficial"
 
 # 2. O'yin vaqt chegaralari (soniyalarda)
 TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
@@ -245,6 +247,20 @@ GUIDE_TEXT = (
     "• O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
     "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame yuboring."
 )
+
+START_TEXT = (
+    "🆕 <b>Yangilik:</b> Yaqinda botga <b>Bunker</b> o‘yini ham qo‘shiladi!\n"
+    "📢 Yangiliklar va o‘yindagi xatoliklar bo‘yicha murojaat uchun kanalimizga qo‘shiling.\n"
+    "👥 Umumiy hamma bilan o‘ynash uchun rasmiy guruhimiz: @menkimmanofficial\n\n"
+    + GUIDE_TEXT
+)
+
+
+def start_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL)],
+        [InlineKeyboardButton(text="📢 Kanal (yangiliklar & xatoliklar)", url=CHANNEL_URL)],
+    ])
 
 
 def esc(text: str) -> str:
@@ -505,7 +521,7 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
 
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
-    await message.answer(GUIDE_TEXT, parse_mode="HTML")
+    await message.answer(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
 
 
 @dp.message(Command("help"))
@@ -860,6 +876,10 @@ async def on_finish_vote(callback: CallbackQuery):
 
 async def main():
     await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 
 
 if __name__ == "__main__":
