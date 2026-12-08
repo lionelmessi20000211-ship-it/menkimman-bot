@@ -1,0 +1,866 @@
+import asyncio
+import html
+import random
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+)
+
+# 1. @BotFather dan olingan tokenni shu yerga qo'ying
+BOT_TOKEN = "9172408177:AAFo5P6r0BySbH71ziWUh4-tL1GSL4o_xYw"
+
+# 2. O'yin vaqt chegaralari (soniyalarda)
+TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
+VOTE_TIMEOUT = 20   # Guruhda ovoz berish vaqti
+
+# 3. Hamma biladigan saralangan mashhur obraz, shaxs, narsa va sportchilar
+# Format: (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
+ROLES: list[tuple[str, str, str]] = [
+    # ================= 1. MULTIK QAHRAMONLARI =================
+    ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
+    ("Eshak (Shrek)", "Shrekning sergap va kulgili sadoqatli do‘sti.", "general"),
+    ("Malika Fiona", "Shrekning rafiqasi, kunduzi malika, kechasi yashil mahluq.", "general"),
+    ("Etik kiygan mushuk", "Qilichboz va ayyor mushuk (Shrek multfilmidan).", "general"),
+    ("Simba", "«Qirol Sher» multfilmidagi sher podshoh.", "general"),
+    ("Mufasa", "Simbaning otasi, donishmand sher qirol.", "general"),
+    ("Timon", "«Hakuna Matata» shiori bilan yashovchi quvnoq merkat.", "general"),
+    ("Pumba", "Timonning eng yaqin do‘sti bo‘lgan quvnoq to‘ng‘izcha.", "general"),
+    ("Elza (Muz yurak)", "Muz va qor kuchiga ega malika.", "general"),
+    ("Anna (Muz yurak)", "Elzaning quvnoq va jasur singlisi.", "general"),
+    ("Olaf (Qor odam)", "«Muz yurak» multfilmidagi quvnoq qor odam.", "general"),
+    ("Rapunsel", "Juda uzun tillarang sochli multfilm malikasi.", "general"),
+    ("Zolushka", "Sehrli billur tuflisi bilan mashhur ertak malikasi.", "general"),
+    ("Oppog‘oy", "Yetti gnom bilan yashagan mashhur ertak malikasi.", "general"),
+    ("Alovuddin", "Sehrli chiroq va uchuvchi gilam egasi.", "general"),
+    ("Jin (Alovuddin)", "Sehrli chiroqdan chiqadigan quvnoq va qudratli ruh.", "general"),
+    ("Moana", "Okean bo‘ylab sayohatga chiqqan jasur qiz.", "general"),
+    ("Tom (Tom va Jerri)", "Jerrini tuta olmaydigan mashhur kulrang mushuk.", "general"),
+    ("Jerri (Tom va Jerri)", "Tomni doim dog‘da qoldiradigan aqlli sichqoncha.", "general"),
+    ("Spanch Bob", "Dengiz ostida yashovchi sariq gubka.", "general"),
+    ("Mikki Maus", "Disney studiyasining eng mashhur sichqoncha qahramoni.", "general"),
+    ("Donald Dak", "Tez jahli chiqadigan mashhur oq o‘rdak.", "general"),
+    ("Skrudj Makdak", "Tilla tangalarga to‘la xazinasi bor juda boy o‘rdak.", "general"),
+    ("Vini Pux", "Asalni yaxshi ko‘radigan yumshoq ayiqcha.", "general"),
+    ("Po (Kung-fu Panda)", "Kung-fu ustasi bo‘lgan semiz va quvnoq panda.", "general"),
+    ("Usta Shifu", "Poni kung-fuga o‘rgatgan ustoz.", "general"),
+    ("Usta Ugvey", "«Kung-fu Panda»dagi donishmand keksa toshbaqa.", "general"),
+    ("Chaqmoq Makvin", "«Tachki» multfilmidagi 95-raqamli poygachi mashina.", "general"),
+    ("Metr (Tachki)", "Makvinning sodiq evakuator do‘sti.", "general"),
+    ("Vudi (O‘yinchoqlar tarixi)", "Kovboy shlyapali o‘yinchoq yetakchi.", "general"),
+    ("Bazz Layter", "Kosmik reynjer o‘yinchog‘i.", "general"),
+    ("Nemo", "Okeanda yo‘qolib qolgan kichkina baliqcha.", "general"),
+    ("Remi (Ratatuy)", "Parijda oshpaz bo‘lishni orzu qilgan kalamush.", "general"),
+    ("Sher Aleks (Madagaskar)", "Nyu-York hayvonot bog‘ining yulduzi bo‘lgan sher.", "general"),
+    ("Zebra Marti", "Aleksning eng yaqin do‘sti bo‘lgan zebra.", "general"),
+    ("Begemot Gloriya", "«Madagaskar» multfilmidagi quvnoq begemot.", "general"),
+    ("Jirafa Melman", "«Madagaskar» multfilmidagi uzun bo‘yinli jirafa.", "general"),
+    ("Qirol Julian", "Lemurlar qiroli, raqsni yaxshi ko‘radigan qahramon.", "general"),
+    ("Sid (Muzlik davri)", "Gapdon va kulgili dangasa jonivor.", "general"),
+    ("Yong‘oqchi olmaxon Skrat", "Doim yong‘oq ortidan quvib yuradigan olmaxon.", "general"),
+    ("Minyon", "Sariq, kichkina va kulgili multfilm jonzoti.", "general"),
+    ("Masha (Masha va Ayiq)", "Ayiqqa tinchlik bermaydigan sho‘x qizaloq.", "general"),
+    ("Ayiq (Masha va Ayiq)", "Mashaning mehribon va sabrli do‘sti.", "general"),
+    ("Pikachu", "Elektr kuchiga ega eng mashhur sariq pokemon.", "general"),
+    ("Naruto", "Xokage bo‘lishni orzu qilgan mashhur anime ninja.", "general"),
+    ("Ben 10", "Sehrli soati orqali o‘zga sayyoraliklarga aylanadigan bola.", "general"),
+    ("Garfild", "Lazanyani yaxshi ko‘radigan dangasa sariq mushuk.", "general"),
+    ("Pinokkio (Buratino)", "Yolg‘on gapirsa burni uzayadigan yog‘och bola.", "general"),
+
+    # ================= 2. KINO VA KOMIKS QAHRAMONLARI =================
+    ("O‘rgimchak odam", "Devorlarga tirmashadigan va to‘r otadigan mashhur superqahramon.", "general"),
+    ("Batman", "Ko‘rshapalak niqobli Gotem qahramoni.", "general"),
+    ("Joker", "Batmanning eng mashhur kulgili va xavfli dushmani.", "general"),
+    ("Supermen", "Ucha oladigan va lazer ko‘zli superqahramon.", "general"),
+    ("Mo‘jiza ayol (Wonder Woman)", "Kuchli va jasur superqahramon ayol.", "general"),
+    ("Flesh (The Flash)", "Yashin tezligida yugura oladigan superqahramon.", "general"),
+    ("Akvamen", "Dengizlar hukmdori bo‘lgan superqahramon.", "general"),
+    ("Temir odam (Iron Man)", "Maxsus temir kostyumli milliarder ixtirochi.", "general"),
+    ("Kapitan Amerika", "Qalqonli superaskar.", "general"),
+    ("Tor", "Molnir bolg‘asiga ega momaqaldiroq xudosi.", "general"),
+    ("Xalk", "Jahli chiqqanda ulkan yashil maxluqqa aylanadigan qahramon.", "general"),
+    ("Qora beva (Black Widow)", "Mohir josus va jangchi ayol.", "general"),
+    ("Tanos", "Cheksizlik toshlarini yig‘moqchi bo‘lgan ulkan yovuz qahramon.", "general"),
+    ("Venom", "O‘tkir tishli va qora simbiot bilan birlashgan qahramon.", "general"),
+    ("Doktor Strenj", "Sehr va mistik kuchlarga ega qahramon.", "general"),
+    ("Qora pantera", "Vakanda qiroli va superqahramon.", "general"),
+    ("Rosomaxa (Wolverine)", "Temir tirnoqlarga ega mashhur qahramon.", "general"),
+    ("Garri Potter", "Peshonasida chaqmoq chandig‘i bor yosh sehrgar.", "general"),
+    ("Germiona Greynjer", "Xogvartsning eng bilimdon va aqlli o‘quvchisi.", "general"),
+    ("Ron Uizli", "Garri Potterning eng yaqin do‘sti.", "general"),
+    ("Albus Dambldor", "Xogvartsning donishmand direktori.", "general"),
+    ("Lord Voldemort", "Garri Potterning asosiy yovuz dushmani.", "general"),
+    ("Merlin", "Buyuk afsonaviy sehrgar, Qirol Arturning ustozi.", "general"),
+    ("Qirol Artur", "Ekskalibur qilichi va Davra stoli ritsarlari afsonaviy qiroli.", "general"),
+    ("Kapitan Jek Chittak", "«Karib dengizi qaroqchilari»dagi mashhur kapitan.", "general"),
+    ("Terminator", "Kelajakdan kelgan temir robot («I’ll be back»).", "general"),
+    ("Jeyms Bond (007)", "Eng mashhur maxfiy agent.", "general"),
+    ("Sherlok Xolms", "Mantiq bilan jinoyatlarni ochuvchi mashhur izquvar.", "general"),
+    ("Jek (Titanik)", "«Titanik» kemasidagi mashhur yosh yigit.", "general"),
+    ("Rouz (Titanik)", "«Titanik» kemasidagi boy oila qizi.", "general"),
+    ("Mister Bin", "Kamgap, ammo kulgili vaziyatlarga tushadigan komik qahramon.", "general"),
+    ("Kevin (Uyda yolg‘iz)", "Uyda yolg‘iz qolib o‘g‘rilarga tuzoq qo‘ygan bolakay.", "general"),
+    ("Villi Vonka", "Sehrli shokolad fabrikasi egasi.", "general"),
+    ("Neo (Matritsa)", "«Matritsa» filmidagi bosh qahramon.", "general"),
+    ("Jon Uik", "Mashhur jangari film qahramoni.", "general"),
+    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni (serial/tarix).", "general"),
+    ("Xurram Sulton", "Usmonli imperiyasining mashhur malikasi, Sulton Sulaymonning rafiqasi.", "general"),
+
+    # ================= 3. MASHHUR SHAXSLAR VA AKTYORLAR =================
+    ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
+    ("Alisher Navoiy", "Buyuk o‘zbek shoiri va mutafakkiri.", "general"),
+    ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
+    ("Mirzo Ulug‘bek", "Buyuk astronom va olim.", "general"),
+    ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
+    ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
+    ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
+    ("Chingizxon", "Mo‘g‘ul imperiyasi asoschisi.", "general"),
+    ("Napoleon Bonapart", "Mashhur fransuz imperatori va sarkardasi.", "general"),
+    ("Adolf Gitler", "Ikkinchi jahon urushi davridagi Germaniya rahbari.", "general"),
+    ("Kleopatra", "Qadimgi Misrning mashhur malikasi.", "general"),
+    ("Ilon Mask", "Tesla, SpaceX va X rahbari, mashhur milliarder.", "general"),
+    ("Bill Geyts", "Microsoft asoschisi.", "general"),
+    ("Stiv Jobs", "Apple va iPhone yaratuvchisi.", "general"),
+    ("Mark Tsukerberg", "Facebook va Instagram rahbari.", "general"),
+    ("Pavel Durov", "Telegram messenjeri asoschisi.", "general"),
+    ("Albert Eynshteyn", "Mashhur fizik olim.", "general"),
+    ("Isroil Nyuton", "Tortishish qonunini ochgan buyuk olim.", "general"),
+    ("Nikola Tesla", "Elektr sohasidagi mashhur ixtirochi.", "general"),
+    ("Leonardo da Vinchi", "«Mona Liza»ni chizgan buyuk rassom va ixtirochi.", "general"),
+    ("Yuriy Gagarin", "Koinotga uchgan birinchi inson.", "general"),
+    ("Maykl Jekson", "«Pop qiroli» deb tanilgan afsonaviy qo‘shiqchi.", "general"),
+    ("Teylor Svift", "Dunyoning eng mashhur zamonaviy pop qo‘shiqchilaridan biri.", "general"),
+    ("Shakira", "Mashhur kolumbiyalik qo‘shiqchi.", "general"),
+    ("Eminem", "Eng mashhur reper va qo‘shiqchi.", "general"),
+    ("Leonardo Di Kaprio", "«Titanik» yulduzi bo‘lgan mashhur aktyor.", "general"),
+    ("Jonni Depp", "Jek Chittak rolini o‘ynagan mashhur aktyor.", "general"),
+    ("Tom Kruz", "«Uddalab bo‘lmas topshiriq» filmlari yulduzi.", "general"),
+    ("Uill Smit", "«Erkaklar qora libosda» va mashhur filmlar aktyori.", "general"),
+    ("Bred Pitt", "«Troya» va «Jang klubi» filmlari yulduzi.", "general"),
+    ("Tom Xolland", "Zamonaviy mashhur yosh aktyor.", "general"),
+    ("Zendaya", "Zamonaviy mashhur yosh aktrisa.", "general"),
+    ("Jeki Chan", "Kulgili jangovar filmlar va tryuklar ustasi.", "general"),
+    ("Bryus Li", "Kung-fu filmlarining afsonaviy yulduzi.", "general"),
+    ("Dueyn Jonson (Skala)", "«Forsaj» va sarguzasht filmlar yulduzi.", "general"),
+    ("Charli Chaplin", "Ovozsiz kino davrining buyuk komik aktyori.", "general"),
+    ("Anjelina Joli", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Shohrux Xon", "Bollivudning «Qiroli» deb ataladigan mashhur hind aktyori.", "general"),
+    ("Burak O‘zchivit", "Turk seriallari orqali juda mashhur bo‘lgan aktyor.", "general"),
+    ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
+    ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Hojiboy Tojiboyev", "Mashhur o‘zbek so‘z ustasi va qiziqchisi.", "general"),
+
+    # ================= 4. KUNDALIK NARSALAR VA BUYUMLAR =================
+    ("Smartfon (Telefon)", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
+    ("Noutbuk", "Olib yurishga qulay shaxsiy kompyuter.", "general"),
+    ("Televizor", "Kino, futbol va ko‘rsatuvlar ko‘riladigan ekranli qurilma.", "general"),
+    ("Muzlatkich (Xolodilnik)", "Oziq-ovqatlarni sovuq holda saqlaydigan oshxona texnikasi.", "general"),
+    ("Kir yuvish mashinasi", "Kiyimlarni avtomatik yuvib beradigan maishiy texnika.", "general"),
+    ("Changyutkich", "Uydagi chang va kirlarni tortib tozalaydigan qurilma.", "general"),
+    ("Konditsioner", "Xona havosini sovitadigan yoki isitadigan qurilma.", "general"),
+    ("Dazmol", "G‘ijimlangan kiyimlarni tekislaydigan maishiy buyum.", "general"),
+    ("Choynak", "Choy damlanadigan yoki suv qaynatiladigan idish.", "general"),
+    ("Qozon", "Osh va turli ovqatlar pishiriladigan katta idish.", "general"),
+    ("O‘zbek oshi (Palov)", "O‘zbekistonning eng mashhur milliy taomi.", "general"),
+    ("Somsa", "Tandirda pishiriladigan mazali xamirli taom.", "general"),
+    ("Shashlik", "Ko‘mir cho‘g‘ida pishiriladigan mazali kabob.", "general"),
+    ("Kofe (Qahva)", "Ertalab ko‘pchilik ichadigan tetiklantiruvchi issiq ichimlik.", "general"),
+    ("Muzqaymoq", "Issiq kunda hamma yaxshi ko‘radigan sovuq shirinlik.", "general"),
+    ("Shokolad", "Kakaodan tayyorlanadigan eng mashhur shirinlik.", "general"),
+    ("Pitsa", "Pishloqli dumaloq mashhur taom.", "general"),
+    ("Burger", "Ikki bulochka orasiga kotlet solib tayyorlanadigan taom.", "general"),
+    ("Tarvuz", "Yozda pishadigan, ichi qizil va suvli katta poliz ekini.", "general"),
+    ("Banan", "Sariq po‘stloqli shirin tropik meva.", "general"),
+    ("Samolyot", "Osmonda uchadigan tezkor yo‘lovchi transporti.", "general"),
+    ("Poyezd", "Temir yo‘lda yuradigan uzun transport.", "general"),
+    ("Avtomobil (Mashina)", "To‘rt g‘ildirakli eng keng tarqalgan transport vositasi.", "general"),
+    ("Velosiped", "Ikki g‘ildirakli, pedal bosib haydaladigan transport.", "general"),
+    ("Metro", "Yer ostida harakatlanadigan tezkor shahar poyezdi.", "general"),
+    ("Kema", "Dengiz va okeanlarda suzadigan ulkan transport.", "general"),
+    ("Gitara", "Torli mashhur musiqa asbobi.", "general"),
+    ("Pianino", "Oq va qora klavishli musiqa asbobi.", "general"),
+    ("Quloqchin (Naushnik)", "Musiqa eshitish uchun quloqqa taqiladigan qurilma.", "general"),
+    ("Fotoapparat", "Rasmga oladigan qurilma.", "general"),
+    ("Shaxmat", "64 katakli taxtada o‘ynaladigan aql o‘yini.", "general"),
+    ("Futbol to‘pi", "Oyoq bilan tepib o‘ynaladigan dumaloq sport to‘pi.", "general"),
+    ("Krossovka", "Sport va kundalik kiyish uchun qulay oyoq kiyim.", "general"),
+    ("Qo‘l soati", "Vaqtni ko‘rsatadigan, bilakka taqiladigan buyum.", "general"),
+    ("Quyosh ko‘zoynagi", "Ko‘zni quyosh nuridan himoya qiladigan aksessuar.", "general"),
+    ("Soyabon (Zontik)", "Yomg‘ir va qordan saqlaydigan ochilib-yopiladigan buyum.", "general"),
+    ("Kalit", "Eshik va qulflarni ochadigan metall buyum.", "general"),
+    ("Ko‘zgu (Oyna)", "O‘z aksingizni ko‘rsatadigan shisha buyum.", "general"),
+    ("Yostiq", "Uxlaganda bosh ostiga qo‘yiladigan yumshoq buyum.", "general"),
+    ("Kitob", "O‘qish va bilim olish uchun sahifalardan iborat buyum.", "general"),
+    ("Ruchka", "Qog‘ozga yozish uchun ishlatiladigan qurol.", "general"),
+    ("Qaychi", "Qog‘oz yoki mato kesadigan ikki tig‘li asbob.", "general"),
+    ("Tish cho‘tkasi", "Har kuni ertalab va kechqurun tish tozalaydigan buyum.", "general"),
+    ("Sovun", "Qo‘l va yuz yuvish uchun ko‘piradigan vosita.", "general"),
+    ("Sumka (Ryukzak)", "Narsalar va kitoblarni solib yuradigan buyum.", "general"),
+    ("Hamyon (Koshelyok)", "Pul va bank kartalari solinadigan kichik buyum.", "general"),
+    ("Pasport", "Inson shaxsini tasdiqlovchi asosiy hujjat.", "general"),
+
+    # ================= 5. ENG MASHHUR SPORTCHILAR (FAQAT O'G'IL BOLALARGA) =================
+    ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy argentinalik futbolchi.", "sport"),
+    ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
+    ("Neymar", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
+    ("Kilian Mbappe", "Tezligi va gollari bilan mashhur fransuz futbolchisi.", "sport"),
+    ("Erling Xoland", "Sermahsul to‘purarligi bilan mashhur norvegiyalik futbolchi.", "sport"),
+    ("Zinedin Zidan", "Afsonaviy fransuz futbolchisi va murabbiyi.", "sport"),
+    ("Ronaldinyo", "Tabassumi va ajoyib fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
+    ("Pele", "Uch karra jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
+    ("Diego Maradona", "Afsonaviy argentinalik futbolchi.", "sport"),
+    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
+    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
+    ("Maykl Jordan", "Basketbol tarixidagi eng buyuk o‘yinchi.", "sport"),
+    ("LeBron Jeyms", "NBA tarixidagi eng mashhur basketbolchilardan biri.", "sport"),
+    ("Muhammad Ali", "Boks tarixidagi eng mashhur afsonaviy bokschi.", "sport"),
+    ("Mayk Tayson", "Eng mashhur og‘ir vaznli bokschilardan biri.", "sport"),
+    ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
+    ("Xabib Nurmagomedov", "Mag‘lubiyatsiz eng mashhur MMA chempioni.", "sport"),
+    ("Konor Makgregor", "MMA olamidagi eng mashhur jangchilardan biri.", "sport"),
+    ("Useyn Bolt", "Dunyoning eng tez yuguruvchi sprinteri.", "sport"),
+    ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
+]
+
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+games: dict[int, dict] = {}
+pending_guess: dict[int, int] = {}
+
+GUIDE_TEXT = (
+    "🎭 <b>«Men kimman?» guruh o‘yin botiga xush kelibsiz!</b>\n\n"
+    "📌 <b>O‘yin qanday o‘ynaladi?</b>\n"
+    "1. O‘yin boshlanganda har bir ishtirokchiga shaxsiy xabarda <b>o‘zidan boshqa barchaning roli (mashhur qahramon, shaxs yoki biror narsa) va qisqacha ta’rifi</b> yuboriladi. O‘z rolingizni faqat boshqalar biladi!\n"
+    f"2. Navbati kelgan o‘yinchi botning navbat xabariga <b>reply</b> qilib <b>«Ha» yoki «Yo‘q»</b> deb javob beriladigan savol yozadi (<b>{TURN_TIMEOUT} soniya</b> vaqt beriladi).\n"
+    f"3. Guruhdagilar <b>✅ Ha</b> yoki <b>❌ Yo‘q</b> tugmasini bosadi (<b>{VOTE_TIMEOUT} soniya</b>). Qaysi javob ko‘p bo‘lsa, o‘sha javob to‘g‘ri hisoblanadi.\n"
+    "4. Kimligingizni (yoki qanday narsa ekaningizni) topganingizda, navbatingiz kelganda <b>«💡 Javobni topdim»</b> tugmasini bosing va shu yerga javobni yozing. Guruh <b>🏆 Topdi / ❌ Topmadi</b> deb ovoz beradi!\n"
+    "5. <b>Oxirgi 1 kishi</b> topolmay qolganda o‘yin tugaydi va o‘sha o‘yinchi <b>yutqazgan</b> deb e’lon qilinadi.\n\n"
+    "⚙️ <b>Guruhda o‘ynash tartibi:</b>\n"
+    "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
+    "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
+    "• O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
+    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame yuboring."
+)
+
+
+def esc(text: str) -> str:
+    return html.escape(str(text))
+
+
+def mention(uid: int, name: str) -> str:
+    return f'<a href="tg://user?id={uid}">{esc(name)}</a>'
+
+
+def join_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="👨 O‘g‘il bola", callback_data="join_game:male"),
+            InlineKeyboardButton(text="👩 Qiz bola", callback_data="join_game:female"),
+        ]
+    ])
+
+
+def turn_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💡 Javobni topdim", callback_data="found_answer")]
+    ])
+
+
+def yes_no_kb(yes_cnt: int = 0, no_cnt: int = 0) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text=f"✅ Ha ({yes_cnt})", callback_data="vote:yes"),
+            InlineKeyboardButton(text=f"❌ Yo‘q ({no_cnt})", callback_data="vote:no"),
+        ],
+        [
+            InlineKeyboardButton(text="⚡ Yakunlash", callback_data="finish_vote")
+        ]
+    ])
+
+
+def guessed_vote_kb(win_cnt: int = 0, lose_cnt: int = 0) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text=f"🏆 Topdi ({win_cnt})", callback_data="gvote:win"),
+            InlineKeyboardButton(text=f"❌ Topmadi ({lose_cnt})", callback_data="gvote:lose"),
+        ],
+        [
+            InlineKeyboardButton(text="⚡ Yakunlash", callback_data="finish_vote")
+        ]
+    ])
+
+
+def current_player_id(game: dict) -> int:
+    return game["order"][game["turn_idx"]]
+
+
+def next_active_player_name(game: dict) -> str | None:
+    n = len(game["order"])
+    for step in range(1, n):
+        idx = (game["turn_idx"] + step) % n
+        uid = game["order"][idx]
+        if not game["players"][uid]["guessed"]:
+            return game["players"][uid]["name"]
+    return None
+
+
+def cancel_timer(game: dict):
+    task = game.get("timer_task")
+    # O'z-o'zini bekor qilib yubormasligi uchun current_task tekshiriladi
+    if task and not task.done() and task is not asyncio.current_task():
+        task.cancel()
+    game["timer_task"] = None
+
+
+def format_summary(players: dict) -> str:
+    lines = []
+    for p in players.values():
+        status = "🏆 YUTDI" if p.get("guessed") else "💀 YUTQAZDI"
+        lines.append(
+            f"• <b>{esc(p['name'])}</b> — <b>{esc(p['role'])}</b> ({status})\n"
+            f"  <i>{esc(p['desc'])}</i>"
+        )
+    return "\n".join(lines)
+
+
+async def advance_turn(chat_id: int, chat_title: str):
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        return
+
+    game["turn_idx"] = (game["turn_idx"] + 1) % len(game["order"])
+    safe_title = chat_title or game.get("chat_title") or "Guruh"
+    await next_turn(chat_id, safe_title)
+
+
+async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
+    await asyncio.sleep(TURN_TIMEOUT)
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        return
+    if game["turn_seq"] != turn_seq or game["phase"] != "waiting_question":
+        return
+
+    uid = current_player_id(game)
+    pending_guess.pop(uid, None)
+    name = game["players"][uid]["name"]
+    await bot.send_message(
+        chat_id,
+        f"⏱️ {mention(uid, name)} {TURN_TIMEOUT} soniyada savol bermadi. Navbat keyingisiga o‘tadi!",
+        parse_mode="HTML"
+    )
+    await advance_turn(chat_id, chat_title or game.get("chat_title") or "Guruh")
+
+
+async def vote_timer(chat_id: int, chat_title: str, turn_seq: int):
+    await asyncio.sleep(VOTE_TIMEOUT)
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        return
+    if game["turn_seq"] != turn_seq or not game["phase"].startswith("voting_"):
+        return
+
+    await resolve_votes(chat_id, chat_title or game.get("chat_title") or "Guruh", auto_timeout=True)
+
+
+async def next_turn(chat_id: int, chat_title: str):
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        return
+
+    cancel_timer(game)
+    safe_title = chat_title or game.get("chat_title") or "Guruh"
+
+    active = [uid for uid in game["order"] if not game["players"][uid]["guessed"]]
+    if len(active) <= 1:
+        loser_text = ""
+        if len(active) == 1:
+            loser_id = active[0]
+            loser = game["players"][loser_id]
+            loser_text = (
+                f"💀 Oxirida qolib <b>yutqazgan</b>: {mention(loser_id, loser['name'])} "
+                f"(<b>{esc(loser['role'])}</b>)\n\n"
+            )
+
+        summary = format_summary(game["players"])
+        await bot.send_message(
+            chat_id,
+            f"🏁 <b>O‘yin tugadi!</b>\n\n{loser_text}📊 <b>Yakuniy natijalar:</b>\n\n{summary}",
+            parse_mode="HTML"
+        )
+        for uid in game["order"]:
+            pending_guess.pop(uid, None)
+        games.pop(chat_id, None)
+        return
+
+    while game["players"][current_player_id(game)]["guessed"]:
+        game["turn_idx"] = (game["turn_idx"] + 1) % len(game["order"])
+
+    uid = current_player_id(game)
+    name = game["players"][uid]["name"]
+    upcoming = next_active_player_name(game)
+    upcoming_line = f"\n⏭️ Keyingi navbat: <b>{esc(upcoming)}</b>" if upcoming else ""
+
+    game["turn_seq"] += 1
+    turn_seq = game["turn_seq"]
+    game["phase"] = "waiting_question"
+    game["current_question"] = None
+    game["guess_text"] = None
+    game["votes"] = {}
+    game["poll_msg_id"] = None
+
+    try:
+        await bot.send_message(
+            uid,
+            f"🎯 <b>{esc(safe_title)}</b> — <b>SIZNING NAVBATINGIZ!</b>\n"
+            f"• Savol berish uchun guruhdagi navbat xabariga <b>reply</b> qilib savol yozing ({TURN_TIMEOUT}s).\n"
+            f"• Yoki guruhdagi <b>«Javobni topdim»</b> tugmasini bosing!",
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+    turn_msg = await bot.send_message(
+        chat_id,
+        f"🎤 <b>HOZIR NAVBAT:</b> {mention(uid, name)} (⏳ {TURN_TIMEOUT}s)\n"
+        f"Savol yozing yoki javobni topgan bo‘lsangiz tugmani bosing:{upcoming_line}\n"
+        f"💬 <i>Savol yuborish uchun shu xabarga reply qiling!</i>",
+        reply_markup=turn_kb(),
+        parse_mode="HTML"
+    )
+    game["turn_msg_id"] = turn_msg.message_id
+    game["timer_task"] = asyncio.create_task(turn_timer(chat_id, safe_title, turn_seq))
+
+
+async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = False):
+    game = games.get(chat_id)
+    if not game or not game["phase"].startswith("voting_"):
+        return
+
+    cancel_timer(game)
+    phase = game["phase"]
+    game["phase"] = "resolving"
+    safe_title = chat_title or game.get("chat_title") or "Guruh"
+
+    asker_id = current_player_id(game)
+    asker = game["players"][asker_id]
+
+    if game.get("poll_msg_id"):
+        try:
+            await bot.edit_message_reply_markup(chat_id, game["poll_msg_id"], reply_markup=None)
+        except Exception:
+            pass
+
+    if phase == "voting_question":
+        yes_cnt = sum(1 for v in game["votes"].values() if v == "yes")
+        no_cnt = sum(1 for v in game["votes"].values() if v == "no")
+
+        if yes_cnt == 0 and no_cnt == 0:
+            verdict = "🤷 <b>Ovoz berilmadi!</b>"
+        elif yes_cnt > no_cnt:
+            verdict = "✅ <b>HA!</b>"
+        elif no_cnt > yes_cnt:
+            verdict = "❌ <b>YO‘Q!</b>"
+        else:
+            verdict = "⚖️ <b>TENG!</b>"
+
+        note = " <i>(vaqt tugadi)</i>" if auto_timeout else ""
+        await bot.send_message(
+            chat_id,
+            f"📊 {mention(asker_id, asker['name'])} savoliga javob{note}:\n"
+            f"«<i>{esc(game['current_question'])}</i>»\n"
+            f"Ha: {yes_cnt} | Yo‘q: {no_cnt} → {verdict}",
+            parse_mode="HTML"
+        )
+        await advance_turn(chat_id, safe_title)
+
+    elif phase == "voting_guess":
+        win_cnt = sum(1 for v in game["votes"].values() if v == "win")
+        lose_cnt = sum(1 for v in game["votes"].values() if v == "lose")
+        note = " <i>(vaqt tugadi)</i>" if auto_timeout else ""
+
+        if win_cnt > lose_cnt:
+            asker["guessed"] = True
+            await bot.send_message(
+                chat_id,
+                f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI!</b>{note}\n"
+                f"Javobi: <b>{esc(asker['role'])}</b> (Topdi: {win_cnt} | Topmadi: {lose_cnt})\n"
+                f"<i>{esc(asker['desc'])}</i>",
+                parse_mode="HTML"
+            )
+        else:
+            await bot.send_message(
+                chat_id,
+                f"❌ {mention(asker_id, asker['name'])} <b>topa olmadi!</b>{note}\n"
+                f"Taxmini: <i>{esc(game['guess_text'])}</i>\n"
+                f"Topdi: {win_cnt} | Topmadi: {lose_cnt} — navbat keyingisiga o‘tadi.",
+                parse_mode="HTML"
+            )
+        await advance_turn(chat_id, safe_title)
+
+
+@dp.message(Command("start"))
+async def cmd_start(message: Message):
+    await message.answer(GUIDE_TEXT, parse_mode="HTML")
+
+
+@dp.message(Command("help"))
+async def cmd_help(message: Message):
+    await message.answer(GUIDE_TEXT, parse_mode="HTML")
+
+
+@dp.message(Command("newgame"))
+async def cmd_newgame(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        await message.answer("Bu buyruq guruhlarda ishlaydi.\n\n" + GUIDE_TEXT, parse_mode="HTML")
+        return
+
+    me = await bot.get_me()
+    old = games.pop(message.chat.id, None)
+    if old:
+        cancel_timer(old)
+
+    games[message.chat.id] = {
+        "status": "lobby",
+        "chat_title": message.chat.title or "Guruh",
+        "players": {},
+        "order": [],
+        "turn_idx": 0,
+        "turn_seq": 0,
+        "phase": "waiting_question",
+        "current_question": None,
+        "guess_text": None,
+        "votes": {},
+        "poll_msg_id": None,
+        "turn_msg_id": None,
+        "timer_task": None
+    }
+
+    await message.answer(
+        f"🎭 <b>«Men kimman?» (@{esc(me.username)}) — yangi o‘yin ochildi!</b>\n"
+        "1. Avval botga shaxsiy chatda /start bosing.\n"
+        "2. Pastdagi tugmalardan o‘zingizga mosini bosib qo‘shiling.\n"
+        "3. Kamida 2 kishi bo‘lgach /startgame yuboring.",
+        reply_markup=join_kb(),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("join_game:"))
+async def on_join(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    user = callback.from_user
+    gender = callback.data.split(":")[1]
+    game = games.get(chat_id)
+
+    if not game or game["status"] != "lobby":
+        await callback.answer("Faol lobbi yo‘q.", show_alert=True)
+        return
+
+    if user.id in game["players"]:
+        await callback.answer("Siz allaqachon o‘yindasiz!")
+        return
+
+    try:
+        await bot.send_message(
+            user.id,
+            f"✅ <b>{esc(callback.message.chat.title or 'Guruh')}</b> guruhidagi o‘yinga qo‘shildingiz!",
+            parse_mode="HTML"
+        )
+    except Exception:
+        await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
+        return
+
+    game["players"][user.id] = {
+        "name": user.full_name,
+        "gender": gender,
+        "role": "",
+        "desc": "",
+        "guessed": False
+    }
+    names = "\n".join(
+        f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
+        for p in game["players"].values()
+    )
+    await callback.message.edit_text(
+        f"🎭 <b>«Men kimman?» lobbisi</b>\n\nIshtirokchilar ({len(game['players'])}):\n{names}\n\n"
+        f"Boshlash uchun /startgame bosing.",
+        reply_markup=join_kb(),
+        parse_mode="HTML"
+    )
+    await callback.answer("Qo‘shildingiz!")
+
+
+@dp.message(Command("startgame"))
+async def cmd_startgame(message: Message):
+    chat_id = message.chat.id
+    game = games.get(chat_id)
+    if not game or game["status"] != "lobby":
+        return
+
+    if len(game["players"]) < 2:
+        await message.answer("Kamida 2 o‘yinchi kerak.")
+        return
+
+    safe_title = message.chat.title or game.get("chat_title") or "Guruh"
+    game["chat_title"] = safe_title
+
+    pids = list(game["players"].keys())
+    random.shuffle(pids)
+
+    used_roles = set()
+    sorted_pids = sorted(pids, key=lambda u: 0 if game["players"][u]["gender"] == "female" else 1)
+
+    for uid in sorted_pids:
+        gender = game["players"][uid]["gender"]
+        if gender == "female":
+            pool = [r for r in ROLES if r[2] != "sport" and r[0] not in used_roles]
+        else:
+            pool = [r for r in ROLES if r[0] not in used_roles]
+
+        role, desc, _ = random.choice(pool)
+        used_roles.add(role)
+        game["players"][uid]["role"] = role
+        game["players"][uid]["desc"] = desc
+
+    game["order"] = pids
+    game["turn_idx"] = 0
+    game["status"] = "playing"
+
+    for target_uid in pids:
+        others_lines = []
+        for oid in pids:
+            if oid != target_uid:
+                op = game["players"][oid]
+                others_lines.append(
+                    f"👤 <b>{esc(op['name'])}</b> — <b>{esc(op['role'])}</b>\n"
+                    f"   <i>{esc(op['desc'])}</i>"
+                )
+        others_text = "\n\n".join(others_lines)
+
+        try:
+            await bot.send_message(
+                target_uid,
+                f"🤫 <b>{esc(safe_title)}</b> — Rollar tarqatildi!\n"
+                f"Boshqa o‘yinchilarning rollari va qisqacha ma’lumot:\n\n{others_text}",
+                parse_mode="HTML"
+            )
+        except Exception:
+            pass
+
+    order_text = "\n".join(
+        f"{idx + 1}. {esc(game['players'][uid]['name'])}"
+        for idx, uid in enumerate(pids)
+    )
+    await message.answer(
+        f"🚀 <b>O‘yin boshlandi!</b> Rollar shaxsiy xabarda yuborildi.\n\n"
+        f"📋 <b>Navbat tartibi:</b>\n{order_text}",
+        parse_mode="HTML"
+    )
+    await next_turn(chat_id, safe_title)
+
+
+@dp.message(Command("endgame"))
+async def cmd_endgame(message: Message):
+    game = games.pop(message.chat.id, None)
+    if not game:
+        await message.answer("Hozir bu guruhda faol o‘yin yo‘q.")
+        return
+
+    cancel_timer(game)
+    for uid in game.get("players", {}):
+        pending_guess.pop(uid, None)
+
+    if game["players"] and game["status"] == "playing":
+        summary = format_summary(game["players"])
+        await message.answer(
+            f"🛑 <b>O‘yin yakunlandi!</b>\n\nNatijalar:\n\n{summary}",
+            parse_mode="HTML"
+        )
+    else:
+        await message.answer("🛑 <b>O‘yin lobbisi bekor qilindi.</b>", parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "found_answer")
+async def on_found_answer(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing" or game["phase"] != "waiting_question":
+        await callback.answer("Hozir bu tugma faol emas.", show_alert=True)
+        return
+
+    uid = callback.from_user.id
+    if uid != current_player_id(game):
+        await callback.answer("Hozir sizning navbatingiz emas!", show_alert=True)
+        return
+
+    pending_guess[uid] = chat_id
+    await callback.answer("Botga shaxsiy xabarda javobingizni yozing!")
+    try:
+        await bot.send_message(
+            uid,
+            "💡 <b>Javobni topdim</b> tugmasini bosdingiz!\n"
+            "Siz <b>kim yoki nima deb o‘ylaysiz</b>? Javobni shu yerga yozib yuboring:",
+            parse_mode="HTML"
+        )
+    except Exception:
+        await callback.message.answer(
+            f"⚠️ {mention(uid, game['players'][uid]['name'])}, avval botga shaxsiy chatda /start bosing!",
+            parse_mode="HTML"
+        )
+
+
+@dp.message(F.chat.type == "private", F.text)
+async def on_private_guess(message: Message):
+    if message.text.startswith("/"):
+        return
+
+    uid = message.from_user.id
+    chat_id = pending_guess.get(uid)
+    if not chat_id:
+        return
+
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing" or game["phase"] != "waiting_question":
+        pending_guess.pop(uid, None)
+        return
+
+    if uid != current_player_id(game):
+        pending_guess.pop(uid, None)
+        return
+
+    pending_guess.pop(uid, None)
+    cancel_timer(game)
+
+    guess_text = message.text.strip()
+    game["guess_text"] = guess_text
+    game["phase"] = "voting_guess"
+    game["votes"] = {}
+    turn_seq = game["turn_seq"]
+
+    player_name = game["players"][uid]["name"]
+    poll_msg = await bot.send_message(
+        chat_id,
+        f"💡 {mention(uid, player_name)} javobni topdim dedi!\n"
+        f"Taxmini: <b>{esc(guess_text)}</b>\n\n"
+        f"Guruhdagilar ovoz bering (⏳ {VOTE_TIMEOUT}s): topdimi yoki topmadimi?",
+        reply_markup=guessed_vote_kb(0, 0),
+        parse_mode="HTML"
+    )
+    game["poll_msg_id"] = poll_msg.message_id
+    await message.answer("✅ Taxminingiz guruhga yuborildi! Ovoz berish natijasini kuting.")
+    game["timer_task"] = asyncio.create_task(
+        vote_timer(chat_id, game.get("chat_title") or "Guruh", turn_seq)
+    )
+
+
+@dp.message(F.chat.type.in_({"group", "supergroup"}), F.text)
+async def on_group_question(message: Message):
+    if message.text.startswith("/"):
+        return
+
+    chat_id = message.chat.id
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing" or game["phase"] != "waiting_question":
+        return
+
+    uid = message.from_user.id
+    if uid != current_player_id(game):
+        return
+
+    # Faqat botning joriy navbat xabariga reply qilingan xabarni savol deb qabul qilamiz
+    replied_msg = message.reply_to_message
+    expected_turn_msg_id = game.get("turn_msg_id")
+    if not replied_msg or not expected_turn_msg_id or replied_msg.message_id != expected_turn_msg_id:
+        return
+
+    pending_guess.pop(uid, None)
+    cancel_timer(game)
+
+    game["phase"] = "voting_question"
+    game["current_question"] = message.text.strip()
+    game["votes"] = {}
+    turn_seq = game["turn_seq"]
+
+    poll_msg = await message.reply(
+        f"❓ {mention(uid, game['players'][uid]['name'])}: <i>{esc(game['current_question'])}</i>\n\n"
+        f"Ovoz bering (⏳ {VOTE_TIMEOUT}s):",
+        reply_markup=yes_no_kb(0, 0),
+        parse_mode="HTML"
+    )
+    game["poll_msg_id"] = poll_msg.message_id
+    game["timer_task"] = asyncio.create_task(
+        vote_timer(chat_id, message.chat.title or game.get("chat_title") or "Guruh", turn_seq)
+    )
+
+
+@dp.callback_query(F.data.startswith(("vote:", "gvote:")))
+async def on_any_vote(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    game = games.get(chat_id)
+    if not game or game["status"] != "playing":
+        await callback.answer("Ovoz berish faol emas.")
+        return
+
+    phase = game["phase"]
+    if phase == "voting_question" and callback.data.startswith("vote:"):
+        choice = callback.data.split(":")[1]
+    elif phase == "voting_guess" and callback.data.startswith("gvote:"):
+        choice = callback.data.split(":")[1]
+    else:
+        await callback.answer("Bu ovoz berish allaqachon yakunlangan.")
+        return
+
+    voter_id = callback.from_user.id
+    if voter_id not in game["players"] or voter_id == current_player_id(game):
+        await callback.answer("Siz bu savol/taxminga ovoz bera olmaysiz!", show_alert=True)
+        return
+
+    game["votes"][voter_id] = choice
+    await callback.answer("Ovozingiz qabul qilindi!")
+
+    if phase == "voting_question":
+        c1 = sum(1 for v in game["votes"].values() if v == "yes")
+        c2 = sum(1 for v in game["votes"].values() if v == "no")
+        kb = yes_no_kb(c1, c2)
+    else:
+        c1 = sum(1 for v in game["votes"].values() if v == "win")
+        c2 = sum(1 for v in game["votes"].values() if v == "lose")
+        kb = guessed_vote_kb(c1, c2)
+
+    expected = len(game["players"]) - 1
+    if len(game["votes"]) >= expected:
+        await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
+    else:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=kb)
+        except Exception:
+            pass
+
+
+@dp.callback_query(F.data == "finish_vote")
+async def on_finish_vote(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    game = games.get(chat_id)
+    if not game or not game["phase"].startswith("voting_"):
+        await callback.answer("Faol ovoz berish yo‘q.")
+        return
+
+    if not game["votes"]:
+        await callback.answer("Hali hech kim ovoz bermadi!", show_alert=True)
+        return
+
+    await callback.answer("Yakunlandi!")
+    await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
+
+
+async def main():
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
