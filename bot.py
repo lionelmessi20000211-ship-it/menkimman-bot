@@ -264,18 +264,29 @@ pending_guess: dict[int, int] = {}
 
 
 def load_stats() -> dict:
+    base = {
+        "users": [],
+        "groups": [],
+        "scores": {},
+        "profiles": {},
+        "group_scores": {},
+        "legacy_migrated": False,
+    }
     if os.path.exists(STATS_FILE):
         try:
             with open(STATS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return {
-                    "users": data.get("users", []),
-                    "groups": data.get("groups", []),
-                    "scores": data.get("scores", {}),
+                    "users": list(data.get("users", [])),
+                    "groups": list(data.get("groups", [])),
+                    "scores": dict(data.get("scores", {})),
+                    "profiles": dict(data.get("profiles", {})),
+                    "group_scores": dict(data.get("group_scores", {})),
+                    "legacy_migrated": bool(data.get("legacy_migrated", False)),
                 }
         except Exception:
             pass
-    return {"users": [], "groups": [], "scores": {}}
+    return base
 
 
 def save_stats(data: dict):
@@ -286,13 +297,56 @@ def save_stats(data: dict):
 stats_data = load_stats()
 
 
-def record_user(user_id: int | None):
+def migrate_legacy_scores_to_group(chat_id: int):
+    if stats_data.get("legacy_migrated"):
+        return
+    if stats_data.get("scores") and not stats_data.get("group_scores"):
+        cid_str = str(chat_id)
+        stats_data["group_scores"][cid_str] = dict(stats_data["scores"])
+        stats_data["legacy_migrated"] = True
+        save_stats(stats_data)
+
+
+def esc(text: str) -> str:
+    return html.escape(str(text))
+
+
+def mention(uid: int, name: str) -> str:
+    return f'<a href="tg://user?id={uid}">{esc(name)}</a>'
+
+
+def upsert_profile(user_id: int | None, full_name: str | None = None, username: str | None = None):
     if not user_id:
         return
     uid_str = str(user_id)
+    prof = stats_data["profiles"].get(uid_str, {})
+    changed = False
+
+    if full_name and full_name.strip() and prof.get("name") != full_name.strip():
+        prof["name"] = full_name.strip()
+        changed = True
+
+    clean_user = username.strip().lstrip("@") if username else ""
+    if clean_user and prof.get("username") != clean_user:
+        prof["username"] = clean_user
+        changed = True
+
+    if changed or uid_str not in stats_data["profiles"]:
+        stats_data["profiles"][uid_str] = prof
+        save_stats(stats_data)
+
+
+def record_user(user_id: int | None, full_name: str | None = None, username: str | None = None):
+    if not user_id:
+        return
+    uid_str = str(user_id)
+    changed = False
     if uid_str not in stats_data["users"]:
         stats_data["users"].append(uid_str)
+        changed = True
+    if changed:
         save_stats(stats_data)
+    upsert_profile(user_id, full_name, username)
 
 
 def record_group(chat_id: int):
@@ -302,10 +356,52 @@ def record_group(chat_id: int):
         save_stats(stats_data)
 
 
-def add_points(user_id: int, pts: int):
+def add_points(
+    user_id: int,
+    pts: int,
+    chat_id: int | None = None,
+    full_name: str | None = None,
+    username: str | None = None,
+):
     uid_str = str(user_id)
+    if chat_id is not None:
+        migrate_legacy_scores_to_group(chat_id)
+
     stats_data["scores"][uid_str] = stats_data["scores"].get(uid_str, 0) + pts
+
+    if chat_id is not None:
+        cid_str = str(chat_id)
+        g_map = stats_data["group_scores"].setdefault(cid_str, {})
+        g_map[uid_str] = g_map.get(uid_str, 0) + pts
+
     save_stats(stats_data)
+    upsert_profile(user_id, full_name, username)
+
+
+async def resolve_display_name(uid_str: str) -> str:
+    prof = stats_data["profiles"].get(uid_str, {})
+    name = (prof.get("name") or "").strip()
+    username = (prof.get("username") or "").strip().lstrip("@")
+
+    if not name:
+        try:
+            chat_obj = await bot.get_chat(int(uid_str))
+            fetched_name = (getattr(chat_obj, "full_name", None) or "").strip()
+            fetched_user = (getattr(chat_obj, "username", None) or "").strip().lstrip("@")
+            if fetched_name or fetched_user:
+                upsert_profile(int(uid_str), fetched_name or None, fetched_user or None)
+                prof = stats_data["profiles"].get(uid_str, {})
+                name = (prof.get("name") or "").strip()
+                username = (prof.get("username") or "").strip().lstrip("@")
+        except Exception:
+            pass
+
+    if not name:
+        name = f"@{username}" if username else "O‘yinchi"
+
+    if username and not name.startswith("@"):
+        return f"<b>{esc(name)}</b> (@{esc(username)})"
+    return f"<b>{esc(name)}</b>"
 
 
 GUIDE_TEXT = (
@@ -321,7 +417,8 @@ GUIDE_TEXT = (
     "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
     "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
     "• O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
-    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring."
+    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring.\n"
+    "• Statistika: /groupstat (guruh reytingi) va /perstat (shaxsiy balingiz)."
 )
 
 START_TEXT = (
@@ -343,14 +440,6 @@ def continue_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="▶️ Continue", callback_data="admin_continue")]
     ])
-
-
-def esc(text: str) -> str:
-    return html.escape(str(text))
-
-
-def mention(uid: int, name: str) -> str:
-    return f'<a href="tg://user?id={uid}">{esc(name)}</a>'
 
 
 async def is_group_admin(chat_id: int, user_id: int | None) -> bool:
@@ -650,7 +739,13 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
             pts = max(1, len(game["players"]) - game["guessed_count"])
             game["guessed_count"] += 1
             asker["points"] = asker.get("points", 0) + pts
-            add_points(asker_id, pts)
+            add_points(
+                asker_id,
+                pts,
+                chat_id=chat_id,
+                full_name=asker.get("name"),
+                username=asker.get("username"),
+            )
             await bot.send_message(
                 chat_id,
                 f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI (+{pts} ball)!</b>{note}\n"
@@ -692,13 +787,15 @@ async def trigger_continue(chat_id: int, chat_title: str) -> tuple[bool, str]:
 
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
-    record_user(message.from_user.id if message.from_user else None)
+    u = message.from_user
+    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
     await message.answer(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
 
 
 @dp.message(Command("help"))
 async def cmd_help(message: Message):
-    record_user(message.from_user.id if message.from_user else None)
+    u = message.from_user
+    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
     await message.answer(GUIDE_TEXT, parse_mode="HTML")
 
 
@@ -710,13 +807,94 @@ async def cmd_stats(message: Message):
     total_users = len(stats_data["users"])
     total_groups = len(stats_data["groups"])
     top_scores = sorted(stats_data["scores"].items(), key=lambda x: x[1], reverse=True)[:10]
-    top_lines = "\n".join(f"{i+1}. ID <code>{uid}</code>: <b>{pts}</b> ball" for i, (uid, pts) in enumerate(top_scores)) or "Hali ballar yo‘q"
+
+    lines = []
+    for idx, (uid_str, pts) in enumerate(top_scores):
+        label = await resolve_display_name(uid_str)
+        lines.append(f"{idx + 1}. {label} — <b>{pts}</b> ball")
+
+    save_stats(stats_data)
+    top_text = "\n".join(lines) if lines else "Hali ballar yo‘q"
     await message.answer(
-        f"📊 <b>Statistika</b>\n\n"
+        f"📊 <b>Umumiy statistika</b>\n\n"
         f"👤 Foydalanuvchilar: <b>{total_users}</b>\n"
         f"👥 Guruhlar: <b>{total_groups}</b>\n"
         f"🎮 Faol o‘yinlar: <b>{active_games}</b>\n\n"
-        f"🏅 <b>Ballar:</b>\n{top_lines}",
+        f"🏅 <b>Umumiy ballar:</b>\n{top_text}",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("groupstat"))
+async def cmd_groupstat(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        await message.answer("Bu buyruq faqat guruhlarda ishlaydi.", parse_mode="HTML")
+        return
+
+    u = message.from_user
+    if u:
+        upsert_profile(u.id, u.full_name, u.username)
+
+    record_group(message.chat.id)
+    migrate_legacy_scores_to_group(message.chat.id)
+
+    cid_str = str(message.chat.id)
+    g_scores = stats_data.get("group_scores", {}).get(cid_str, {})
+    sorted_scores = sorted(g_scores.items(), key=lambda x: x[1], reverse=True)[:10]
+
+    lines = []
+    for idx, (uid_str, pts) in enumerate(sorted_scores):
+        label = await resolve_display_name(uid_str)
+        lines.append(f"{idx + 1}. {label} — <b>{pts}</b> ball")
+
+    save_stats(stats_data)
+    body = "\n".join(lines) if lines else "Bu guruhda hali ballar yo‘q."
+    title = esc(message.chat.title or "Guruh")
+    await message.answer(
+        f"🏆 <b>{title} — guruh statistikasi</b>\n\n{body}",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("perstat"))
+async def cmd_perstat(message: Message):
+    if message.chat.type != "private":
+        await message.answer("Shaxsiy statistikani ko‘rish uchun botning shaxsiy chatida /perstat yuboring.", parse_mode="HTML")
+        return
+
+    u = message.from_user
+    if not u:
+        return
+
+    record_user(u.id, u.full_name, u.username)
+    uid_str = str(u.id)
+    total_pts = stats_data.get("scores", {}).get(uid_str, 0)
+    label = await resolve_display_name(uid_str)
+
+    group_lines = []
+    for cid_str, g_map in stats_data.get("group_scores", {}).items():
+        g_pts = g_map.get(uid_str, 0)
+        if g_pts > 0:
+            g_title = "Guruh"
+            game_obj = games.get(int(cid_str)) if cid_str.lstrip("-").isdigit() else None
+            if game_obj and game_obj.get("chat_title"):
+                g_title = game_obj["chat_title"]
+            else:
+                try:
+                    c_info = await bot.get_chat(int(cid_str))
+                    if getattr(c_info, "title", None):
+                        g_title = c_info.title
+                except Exception:
+                    pass
+            group_lines.append(f"• <b>{esc(g_title)}</b>: <b>{g_pts}</b> ball")
+
+    save_stats(stats_data)
+    groups_block = "\n\n📌 <b>Guruhlar bo‘yicha:</b>\n" + "\n".join(group_lines) if group_lines else ""
+
+    await message.answer(
+        f"👤 <b>Shaxsiy statistika</b>\n\n"
+        f"{label}\n"
+        f"🏅 Jami ball: <b>{total_pts}</b>{groups_block}",
         parse_mode="HTML"
     )
 
@@ -760,7 +938,8 @@ async def cmd_newgame(message: Message):
         return
 
     record_group(message.chat.id)
-    record_user(message.from_user.id if message.from_user else None)
+    u = message.from_user
+    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
 
     me = await bot.get_me()
     old = games.pop(message.chat.id, None)
@@ -798,7 +977,7 @@ async def cmd_newgame(message: Message):
 async def on_join(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     user = callback.from_user
-    record_user(user.id)
+    record_user(user.id, user.full_name, user.username)
     gender = callback.data.split(":")[1]
     game = games.get(chat_id)
 
@@ -822,6 +1001,7 @@ async def on_join(callback: CallbackQuery):
 
     game["players"][user.id] = {
         "name": user.full_name,
+        "username": user.username or "",
         "gender": gender,
         "role": "",
         "desc": "",
@@ -859,6 +1039,8 @@ async def cmd_startgame(message: Message):
         await message.answer("Kamida 2 o‘yinchi kerak.")
         return
 
+    record_group(chat_id)
+    migrate_legacy_scores_to_group(chat_id)
     safe_title = message.chat.title or game.get("chat_title") or "Guruh"
     game["chat_title"] = safe_title
 
@@ -958,6 +1140,7 @@ async def on_found_answer(callback: CallbackQuery):
         await callback.answer("Hozir sizning navbatingiz emas!", show_alert=True)
         return
 
+    upsert_profile(uid, callback.from_user.full_name, callback.from_user.username)
     game["players"][uid]["missed_turns"] = 0
     pending_guess[uid] = chat_id
     await callback.answer("Botga shaxsiy xabarda javobingizni yozing!")
@@ -981,6 +1164,7 @@ async def on_private_guess(message: Message):
         return
 
     uid = message.from_user.id
+    upsert_profile(uid, message.from_user.full_name, message.from_user.username)
     chat_id = pending_guess.get(uid)
     if not chat_id:
         return
@@ -1039,6 +1223,7 @@ async def on_group_question(message: Message):
     if not replied_msg or not expected_turn_msg_id or replied_msg.message_id != expected_turn_msg_id:
         return
 
+    upsert_profile(uid, message.from_user.full_name, message.from_user.username)
     pending_guess.pop(uid, None)
     cancel_timer(game)
     game["players"][uid]["missed_turns"] = 0
@@ -1082,6 +1267,7 @@ async def on_any_vote(callback: CallbackQuery):
         await callback.answer("Siz bu savol/taxminga ovoz bera olmaysiz!", show_alert=True)
         return
 
+    upsert_profile(voter_id, callback.from_user.full_name, callback.from_user.username)
     game["votes"][voter_id] = choice
     await callback.answer("Ovozingiz qabul qilindi!")
 
@@ -1127,9 +1313,6 @@ async def main():
         pass
     await dp.start_polling(bot)
 
-
-if __name__ == "__main__":
-    asyncio.run(main())
 
 if __name__ == "__main__":
     asyncio.run(main())
