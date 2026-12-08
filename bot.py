@@ -1,5 +1,7 @@
 import asyncio
 import html
+import json
+import os
 import random
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
@@ -14,6 +16,11 @@ from aiogram.types import (
 BOT_TOKEN = "9172408177:AAFo5P6r0BySbH71ziWUh4-tL1GSL4o_xYw"
 CHANNEL_URL = "https://t.me/+BVCBcxFCg8MxZGEy"
 GROUP_URL = "https://t.me/menkimmanofficial"
+
+# Faqat sizga ko'rinadigan statistika uchun o'z Telegram ID ingizni yozing
+OWNER_ID = 7035865163
+
+STATS_FILE = "stats.json"
 
 # 2. O'yin vaqt chegaralari (soniyalarda)
 TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
@@ -227,11 +234,61 @@ ROLES: list[tuple[str, str, str]] = [
     ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
 ]
 
+SHORT_BOT_DESCRIPTION = (
+    "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob va ovoz berish orqali kimligingizni toping."
+)
+
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 games: dict[int, dict] = {}
 pending_guess: dict[int, int] = {}
+
+
+def load_stats() -> dict:
+    if os.path.exists(STATS_FILE):
+        try:
+            with open(STATS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return {
+                    "users": data.get("users", []),
+                    "groups": data.get("groups", []),
+                    "scores": data.get("scores", {}),
+                }
+        except Exception:
+            pass
+    return {"users": [], "groups": [], "scores": {}}
+
+
+def save_stats(data: dict):
+    with open(STATS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+stats_data = load_stats()
+
+
+def record_user(user_id: int | None):
+    if not user_id:
+        return
+    uid_str = str(user_id)
+    if uid_str not in stats_data["users"]:
+        stats_data["users"].append(uid_str)
+        save_stats(stats_data)
+
+
+def record_group(chat_id: int):
+    cid_str = str(chat_id)
+    if cid_str not in stats_data["groups"]:
+        stats_data["groups"].append(cid_str)
+        save_stats(stats_data)
+
+
+def add_points(user_id: int, pts: int):
+    uid_str = str(user_id)
+    stats_data["scores"][uid_str] = stats_data["scores"].get(uid_str, 0) + pts
+    save_stats(stats_data)
+
 
 GUIDE_TEXT = (
     "🎭 <b>«Men kimman?» guruh o‘yin botiga xush kelibsiz!</b>\n\n"
@@ -269,6 +326,16 @@ def esc(text: str) -> str:
 
 def mention(uid: int, name: str) -> str:
     return f'<a href="tg://user?id={uid}">{esc(name)}</a>'
+
+
+async def is_group_admin(chat_id: int, user_id: int | None) -> bool:
+    if not user_id:
+        return False
+    try:
+        member = await bot.get_chat_member(chat_id=chat_id, user_id=user_id)
+        return member.status in ("administrator", "creator")
+    except Exception:
+        return False
 
 
 def join_kb() -> InlineKeyboardMarkup:
@@ -326,7 +393,6 @@ def next_active_player_name(game: dict) -> str | None:
 
 def cancel_timer(game: dict):
     task = game.get("timer_task")
-    # O'z-o'zini bekor qilib yubormasligi uchun current_task tekshiriladi
     if task and not task.done() and task is not asyncio.current_task():
         task.cancel()
     game["timer_task"] = None
@@ -335,7 +401,7 @@ def cancel_timer(game: dict):
 def format_summary(players: dict) -> str:
     lines = []
     for p in players.values():
-        status = "🏆 YUTDI" if p.get("guessed") else "💀 YUTQAZDI"
+        status = f"🏆 YUTDI (+{p.get('points', 0)} ball)" if p.get("guessed") else "💀 YUTQAZDI"
         lines.append(
             f"• <b>{esc(p['name'])}</b> — <b>{esc(p['role'])}</b> ({status})\n"
             f"  <i>{esc(p['desc'])}</i>"
@@ -501,9 +567,13 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
 
         if win_cnt > lose_cnt:
             asker["guessed"] = True
+            pts = max(1, len(game["players"]) - game["guessed_count"])
+            game["guessed_count"] += 1
+            asker["points"] = asker.get("points", 0) + pts
+            add_points(asker_id, pts)
             await bot.send_message(
                 chat_id,
-                f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI!</b>{note}\n"
+                f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI (+{pts} ball)!</b>{note}\n"
                 f"Javobi: <b>{esc(asker['role'])}</b> (Topdi: {win_cnt} | Topmadi: {lose_cnt})\n"
                 f"<i>{esc(asker['desc'])}</i>",
                 parse_mode="HTML"
@@ -521,12 +591,33 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
 
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    record_user(message.from_user.id if message.from_user else None)
     await message.answer(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
 
 
 @dp.message(Command("help"))
 async def cmd_help(message: Message):
+    record_user(message.from_user.id if message.from_user else None)
     await message.answer(GUIDE_TEXT, parse_mode="HTML")
+
+
+@dp.message(Command("stats"))
+async def cmd_stats(message: Message):
+    if not message.from_user or message.from_user.id != OWNER_ID:
+        return
+    active_games = len(games)
+    total_users = len(stats_data["users"])
+    total_groups = len(stats_data["groups"])
+    top_scores = sorted(stats_data["scores"].items(), key=lambda x: x[1], reverse=True)[:10]
+    top_lines = "\n".join(f"{i+1}. ID <code>{uid}</code>: <b>{pts}</b> ball" for i, (uid, pts) in enumerate(top_scores)) or "Hali ballar yo‘q"
+    await message.answer(
+        f"📊 <b>Statistika</b>\n\n"
+        f"👤 Foydalanuvchilar: <b>{total_users}</b>\n"
+        f"👥 Guruhlar: <b>{total_groups}</b>\n"
+        f"🎮 Faol o‘yinlar: <b>{active_games}</b>\n\n"
+        f"🏅 <b>Ballar:</b>\n{top_lines}",
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("newgame"))
@@ -534,6 +625,12 @@ async def cmd_newgame(message: Message):
     if message.chat.type not in ("group", "supergroup"):
         await message.answer("Bu buyruq guruhlarda ishlaydi.\n\n" + GUIDE_TEXT, parse_mode="HTML")
         return
+
+    if not await is_group_admin(message.chat.id, message.from_user.id if message.from_user else None):
+        return
+
+    record_group(message.chat.id)
+    record_user(message.from_user.id if message.from_user else None)
 
     me = await bot.get_me()
     old = games.pop(message.chat.id, None)
@@ -547,6 +644,7 @@ async def cmd_newgame(message: Message):
         "order": [],
         "turn_idx": 0,
         "turn_seq": 0,
+        "guessed_count": 0,
         "phase": "waiting_question",
         "current_question": None,
         "guess_text": None,
@@ -570,6 +668,7 @@ async def cmd_newgame(message: Message):
 async def on_join(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     user = callback.from_user
+    record_user(user.id)
     gender = callback.data.split(":")[1]
     game = games.get(chat_id)
 
@@ -596,7 +695,8 @@ async def on_join(callback: CallbackQuery):
         "gender": gender,
         "role": "",
         "desc": "",
-        "guessed": False
+        "guessed": False,
+        "points": 0,
     }
     names = "\n".join(
         f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
@@ -613,6 +713,11 @@ async def on_join(callback: CallbackQuery):
 
 @dp.message(Command("startgame"))
 async def cmd_startgame(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        return
+    if not await is_group_admin(message.chat.id, message.from_user.id if message.from_user else None):
+        return
+
     chat_id = message.chat.id
     game = games.get(chat_id)
     if not game or game["status"] != "lobby":
@@ -645,6 +750,7 @@ async def cmd_startgame(message: Message):
 
     game["order"] = pids
     game["turn_idx"] = 0
+    game["guessed_count"] = 0
     game["status"] = "playing"
 
     for target_uid in pids:
@@ -682,6 +788,10 @@ async def cmd_startgame(message: Message):
 
 @dp.message(Command("endgame"))
 async def cmd_endgame(message: Message):
+    if message.chat.type in ("group", "supergroup"):
+        if not await is_group_admin(message.chat.id, message.from_user.id if message.from_user else None):
+            return
+
     game = games.pop(message.chat.id, None)
     if not game:
         await message.answer("Hozir bu guruhda faol o‘yin yo‘q.")
@@ -788,7 +898,6 @@ async def on_group_question(message: Message):
     if uid != current_player_id(game):
         return
 
-    # Faqat botning joriy navbat xabariga reply qilingan xabarni savol deb qabul qilamiz
     replied_msg = message.reply_to_message
     expected_turn_msg_id = game.get("turn_msg_id")
     if not replied_msg or not expected_turn_msg_id or replied_msg.message_id != expected_turn_msg_id:
@@ -875,12 +984,15 @@ async def on_finish_vote(callback: CallbackQuery):
 
 
 async def main():
+    try:
+        await bot.set_my_description(SHORT_BOT_DESCRIPTION)
+    except Exception:
+        pass
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-
 
 if __name__ == "__main__":
     asyncio.run(main())
