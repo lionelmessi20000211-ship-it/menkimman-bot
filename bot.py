@@ -27,8 +27,7 @@ TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
 VOTE_TIMEOUT = 20   # Guruhda ovoz berish vaqti
 MAX_MISSED_TURNS = 3
 
-# 3. Hamma biladigan saralangan mashhur obraz, shaxs, narsa va sportchilar
-# Format: (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
+# 3. Asosiy o'yin bazasi (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
 ROLES: list[tuple[str, str, str]] = [
     # ================= 1. MULTIK QAHRAMONLARI =================
     ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
@@ -56,7 +55,7 @@ ROLES: list[tuple[str, str, str]] = [
     ("Skrudj Makdak", "Tilla tangalarga to‘la xazinasi bor juda boy o‘rdak.", "general"),
     ("Vini Pux", "Asalni yaxshi ko‘radigan yumshoq ayiqcha.", "general"),
     ("Po (Kung-fu Panda)", "Kung-fu ustasi bo‘lgan semiz va quvnoq panda.", "general"),
-    ("Usta Shifu", "Poni kung-fuga o‘rgatgan ustoz.", "general"),
+    ("Usta Shifu", "Poni kung-fu‘ga o‘rgatgan ustoz.", "general"),
     ("Usta Ugvey", "«Kung-fu Panda»dagi donishmand keksa toshbaqa.", "general"),
     ("Tay Lung", "Usta Shifuning sobiq shogirdi, qamoqdan qochgan qudratli qor qoploni (1-qism yovuzi).", "general"),
     ("Lord Shen", "To‘p qurollari yaratgan va pandalarga qarshi chiqqan ayyor oq tovus (2-qism yovuzi).", "general"),
@@ -279,6 +278,445 @@ ROLES: list[tuple[str, str, str]] = [
     ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
 ]
 
+# ================= FUTBOL OLAMI (226 TA ROL) =================
+FOOTBALL_ROLES: list[tuple[str, str, str]] = [
+    # --- Futbolchilar (158 ta) ---
+    ("Lionel Messi", "8 karra «Oltin to‘p» sohibi, jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
+    ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
+    ("Neymar", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
+    ("Kilian Mbappe", "Tezligi va sermahsulligi bilan mashhur fransuz hujumchisi.", "sport"),
+    ("Erling Xoland", "Norvegiyalik gol mashinasi, kuchli markaziy hujumchi.", "sport"),
+    ("Karim Benzema", "«Oltin to‘p» sohibi bo‘lgan fransuz hujumchisi.", "sport"),
+    ("Luka Modrich", "«Oltin to‘p» sohibi bo‘lgan xorvatiyalik yarimhimoyachi.", "sport"),
+    ("Kevin De Bryuyne", "Ajoyib paslari bilan mashhur belgiyalik yarimhimoyachi.", "sport"),
+    ("Muhammad Saloh", "Misrlik tezkor va sermahsul vinger.", "sport"),
+    ("Vinisius Junior", "Braziliyalik tezkor va texnik vinger.", "sport"),
+    ("Jud Bellingem", "Angliyalik yulduz yarimhimoyachi.", "sport"),
+    ("Lamin Yamal", "Ispaniyalik yosh vunderkind vinger.", "sport"),
+    ("Pedri", "Ispaniyalik ijodkor yarimhimoyachi.", "sport"),
+    ("Gavi", "Jangovar ispaniyalik yarimhimoyachi.", "sport"),
+    ("Rodri", "«Oltin to‘p» sohibi bo‘lgan ispaniyalik tayanch yarimhimoyachi.", "sport"),
+    ("Bukayo Saka", "Angliyalik chapaqay vinger.", "sport"),
+    ("Fil Foden", "Angliyalik texnik yarimhimoyachi va vinger.", "sport"),
+    ("Harri Keyn", "Angliya terma jamoasi va «Bavariya» to‘purari.", "sport"),
+    ("Robert Levandovski", "Polshalik sermahsul markaziy hujumchi.", "sport"),
+    ("Antuan Grizmann", "Fransuz hujumkor yarimhimoyachisi va hujumchi.", "sport"),
+    ("Zinedin Zidan", "Jahon chempioni va Chempionlar ligasi afsonasi.", "sport"),
+    ("Ronaldinyo", "Tabassumi va fintlari bilan futbolni sevdirgan braziliyalik afsona.", "sport"),
+    ("Ronaldo Nazario", "«So‘yloq» lakabli afsonaviy braziliyalik hujumchi.", "sport"),
+    ("Pele", "Uch karra jahon chempioni bo‘lgan futbol qiroli.", "sport"),
+    ("Diego Maradona", "Afsonaviy argentinalik futbolchi.", "sport"),
+    ("Johan Kroyff", "Total futbol g‘oyasining ramzi bo‘lgan niderlandiyalik afsona.", "sport"),
+    ("Andres Inesta", "2010-yilgi JCh finalidagi oltin gol muallifi, ispaniyalik afsona.", "sport"),
+    ("Xavi Ernandes", "Tiki-taka davrining buyuk dirijyori.", "sport"),
+    ("Serxio Buskets", "Mashhur ispaniyalik tayanch yarimhimoyachi.", "sport"),
+    ("Karles Puyol", "«Barselona»ning sadoqatli va jasur sardori.", "sport"),
+    ("Jerar Pike", "Ispaniyalik markaziy himoyachi.", "sport"),
+    ("Serxio Ramos", "Mashhur ispaniyalik markaziy himoyachi va sardor.", "sport"),
+    ("Marselo", "Braziliyalik hujumkor chap qanot himoyachisi.", "sport"),
+    ("Dani Karvaxal", "Ispaniyalik tajribali o‘ng qanot himoyachisi.", "sport"),
+    ("Toni Kroos", "Aniqlik ustasi bo‘lgan nemis yarimhimoyachisi.", "sport"),
+    ("Mesut O‘zil", "Ajoyib paslari bilan tanilgan nemis yarimhimoyachisi.", "sport"),
+    ("Tomas Myuller", "«Bavariya» va Germaniya termasining tajribali hujumkor o‘yinchisi.", "sport"),
+    ("Manuel Noyer", "Sweeper-keeper uslubini yaratgan afsonaviy darvozabon.", "sport"),
+    ("Iker Kasilyas", "Jahon va Yevropa chempioni bo‘lgan ispaniyalik darvozabon.", "sport"),
+    ("Janluidji Buffon", "Italiyalik afsonaviy darvozabon.", "sport"),
+    ("Tibo Kurtua", "Belgiyalik baland bo‘yli darvozabon.", "sport"),
+    ("Alisson Bekker", "Braziliyalik mahoratli darvozabon.", "sport"),
+    ("Ederson", "Oyoqda ajoyib o‘ynaydigan braziliyalik darvozabon.", "sport"),
+    ("Emiliano Martines", "Argentina bilan jahon chempioni bo‘lgan darvozabon.", "sport"),
+    ("David De Xea", "Ispaniyalik mashhur darvozabon.", "sport"),
+    ("Petr Chex", "Shlem bilan o‘ynagan mashhur chexiyalik darvozabon.", "sport"),
+    ("Oliver Kan", "Nemis futbolining afsonaviy darvozaboni.", "sport"),
+    ("Lev Yashin", "«Oltin to‘p» yutgan yagona darvozabon.", "sport"),
+    ("Kaka", "2007-yilgi «Oltin to‘p» sohibi bo‘lgan braziliyalik futbolchi.", "sport"),
+    ("Rivaldo", "Braziliyalik chapaqay yulduz futbolchi.", "sport"),
+    ("Romario", "1000 dan ortiq gol urganini aytgan braziliyalik hujumchi.", "sport"),
+    ("Roberto Karlos", "Kuchli jarima zarbalari bilan mashhur braziliyalik himoyachi.", "sport"),
+    ("Kafu", "Ikki karra jahon chempioni bo‘lgan braziliyalik o‘ng qanot himoyachisi.", "sport"),
+    ("Paolo Maldini", "«Milan» va Italiya termasining buyuk himoyachisi.", "sport"),
+    ("Alessandro Nesta", "Italiyalik klassik markaziy himoyachi.", "sport"),
+    ("Fabio Kannavaro", "Himoyachi bo‘la turib «Oltin to‘p» yutgan italiyalik.", "sport"),
+    ("Andrea Pirlo", "Italiyalik maydon dirijyori, jarima zarbalari ustasi.", "sport"),
+    ("Franchesko Totti", "«Roma»ning umrbod sodiq afsonasi.", "sport"),
+    ("Alessandro Del Pyero", "«Yuventus»ning afsonaviy hujumchisi.", "sport"),
+    ("Roberto Badjo", "Italiyalik mashhur futbolchi.", "sport"),
+    ("Jorj Vea", "«Oltin to‘p» yutgan liberiyalik futbolchi.", "sport"),
+    ("Didye Drogba", "«Chelsi» va Kot-d’Ivuar afsonasi.", "sport"),
+    ("Samuel Eto’O", "Kamerunlik mashhur hujumchi.", "sport"),
+    ("Sadio Mane", "Senegallik tezkor vinger.", "sport"),
+    ("Riyad Mahrez", "Jazoirlik texnik vinger.", "sport"),
+    ("Ashraf Hakimi", "Marokashlik tezkor o‘ng qanot himoyachisi.", "sport"),
+    ("Ngolo Kante", "Charchamaydigan fransiyalik tayanch yarimhimoyachi.", "sport"),
+    ("Pol Pogba", "Fransiyalik mashhur yarimhimoyachi.", "sport"),
+    ("Tyerri Anri", "«Arsenal» va Fransiya termasining afsonaviy hujumchisi.", "sport"),
+    ("Patrik Vieyra", "Fransiyalik sobiq yarimhimoyachi.", "sport"),
+    ("Frank Riberi", "Fransiyalik tezkor va texnik vinger.", "sport"),
+    ("Aryen Robben", "O‘ng qanotdan markazga kirib zarba berishi bilan mashhur niderlandiyalik.", "sport"),
+    ("Robin van Persi", "Niderlandiyalik mashhur hujumchi.", "sport"),
+    ("Dennis Bergkamp", "Niderlandiyalik texnik hujumchi.", "sport"),
+    ("Ruud Gullit", "Niderlandiyalik afsonaviy futbolchi.", "sport"),
+    ("Marko van Basten", "Uch karra «Oltin to‘p» sohibi bo‘lgan niderlandiyalik hujumchi.", "sport"),
+    ("Virdjil van Deyk", "Niderlandiyalik kuchli markaziy himoyachi.", "sport"),
+    ("Frenki de Yong", "Niderlandiyalik yarimhimoyachi.", "sport"),
+    ("Devid Bekhem", "Jarima zarbalari va uzatmalari bilan mashhur ingliz futbolchisi.", "sport"),
+    ("Ueyn Runi", "«Manchester Yunayted» va Angliya termasi to‘purari.", "sport"),
+    ("Stiven Jerrard", "«Liverpul»ning afsonaviy sardori.", "sport"),
+    ("Frenk Lempard", "«Chelsi»ning eng sermahsul yarimhimoyachilaridan biri.", "sport"),
+    ("Pol Skoulz", "«Manchester Yunayted»ning mashhur yarimhimoyachisi.", "sport"),
+    ("Rayn Giggz", "«Manchester Yunayted» safida eng ko‘p o‘yin o‘tkazgan futbolchi.", "sport"),
+    ("Rio Ferdinand", "Angliyalik mashhur markaziy himoyachi.", "sport"),
+    ("Jon Terri", "«Chelsi»ning sobiq sardori va markaziy himoyachisi.", "sport"),
+    ("Garet Beyl", "Uelslik tezkor vinger, final gollari muallifi.", "sport"),
+    ("Luka Suarres / Luis Suares", "Urugvaylik sermahsul hujumchi.", "sport"),
+    ("Edinson Kavani", "Urugvaylik hujumchi.", "sport"),
+    ("Xames Rodriges", "Kolumbiyalik chapaqay yarimhimoyachi.", "sport"),
+    ("Radamel Falkao", "Kolumbiyalik hujumchi.", "sport"),
+    ("Anxel Di Mariya", "Argentinalik tajribali vinger.", "sport"),
+    ("Serxio Aguero", "«Manchester Siti» afsonaviy to‘purari.", "sport"),
+    ("Gonsalo Iguain", "Argentinalik hujumchi.", "sport"),
+    ("Paulo Dibala", "Argentinalik chapaqay hujumkor futbolchi.", "sport"),
+    ("Lautaro Martines", "Argentinalik hujumchi.", "sport"),
+    ("Xulian Alvares", "Jahon chempioni bo‘lgan argentinalik hujumchi.", "sport"),
+    ("Koul Palmer", "Angliyalik yosh yulduz yarimhimoyachi.", "sport"),
+    ("Martin Edegor", "Norvegiyalik sardor va pleymeyker.", "sport"),
+    ("Deklan Rays", "Angliyalik tayanch yarimhimoyachi.", "sport"),
+    ("Bernardu Silva", "Portugaliyalik texnik yarimhimoyachi.", "sport"),
+    ("Brunu Fernandesh", "Portugaliyalik kreativ yarimhimoyachi.", "sport"),
+    ("Rafael Leau", "Portugaliyalik tezkor vinger.", "sport"),
+    ("Joau Feliks", "Portugaliyalik hujumkor futbolchi.", "sport"),
+    ("Pepe", "Portugaliyalik tajribali va qattiqqo‘l himoyachi.", "sport"),
+    ("Ruben Diash", "Portugaliyalik markaziy himoyachi.", "sport"),
+    ("Son Xyon Min", "Janubiy koreyalik tezkor vinger.", "sport"),
+    ("Park Ji Sun", "Janubiy koreyalik sobiq futbolchi.", "sport"),
+    ("Keisuke Honda", "Yaponiyalik mashhur futbolchi.", "sport"),
+    ("Takumi Minamino", "Yaponiyalik futbolchi.", "sport"),
+    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik himoyachi.", "sport"),
+    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
+    ("Jaloliddin Masharipov", "O‘zbekistonlik texnik vinger.", "sport"),
+    ("Abbosbek Fayzullayev", "O‘zbekistonlik iqtidorli yarimhimoyachi.", "sport"),
+    ("Otabek Shukurov", "O‘zbekistonlik markaziy yarimhimoyachi.", "sport"),
+    ("Odil Ahmedov", "O‘zbek futbolining eng taniqli yarimhimoyachilaridan biri.", "sport"),
+    ("Maksim Shatskix", "O‘zbekistonlik mashhur sobiq hujumchi.", "sport"),
+    ("Server Jeparov", "Ikki karra Osiyoning eng yaxshi futbolchisi bo‘lgan o‘zbekistonlik.", "sport"),
+    ("Mirjalol Qosimov", "O‘zbek futbolining afsonasi, jarima zarbalari ustasi.", "sport"),
+    ("Igor Sergeyev", "O‘zbekistonlik hujumchi.", "sport"),
+    ("Husniddin Aliqulov", "O‘zbekistonlik markaziy himoyachi.", "sport"),
+    ("O‘tkir Yusupov", "O‘zbekiston terma jamoasi darvozaboni.", "sport"),
+    ("Zlatan Ibrahimovich", "Shvetsiyalik xarizmatik va sermahsul hujumchi.", "sport"),
+    ("Erling / Xvicha Kvaratsxeliya", "Gruziyalik texnik vinger.", "sport"),
+    ("Victor Osimhen", "Nigeriyalik kuchli markaziy hujumchi.", "sport"),
+    ("Mousa / Mohamed Kudus", "Ganali futbolchi.", "sport"),
+    ("Christian Pulisic", "Amerikalik vinger.", "sport"),
+    ("Achraf / Hakim Ziyesh", "Marokashlik chapaqay vinger.", "sport"),
+    ("Yassine Bounou (Bono)", "Marokashlik mahoratli darvozabon.", "sport"),
+    ("Kalidu Kulibali", "Senegallik markaziy himoyachi.", "sport"),
+    ("Antonio Ryudiger", "Germaniyalik tezkor va qattiqqo‘l markaziy himoyachi.", "sport"),
+    ("Joshua Kimmix", "Germaniyalik universal futbolchi.", "sport"),
+    ("Ilkay Gyundogan", "Germaniyalik tajribali yarimhimoyachi.", "sport"),
+    ("Florian Virts", "Germaniyalik yosh yulduz yarimhimoyachi.", "sport"),
+    ("Jamal Musiala", "Germaniyalik texnik hujumkor yarimhimoyachi.", "sport"),
+    ("Kai Xaverts", "Germaniyalik hujumkor o‘yinchi.", "sport"),
+    ("Timo Verner", "Germaniyalik tezkor hujumchi.", "sport"),
+    ("Mario Gotse", "2014-yilgi JCh finali goli muallifi, nemis futbolchisi.", "sport"),
+    ("Bastyan Shvaynshtayger", "2014-yilgi jahon chempioni bo‘lgan nemis yarimhimoyachisi.", "sport"),
+    ("Filip Lam", "Nemis futbolining afsonaviy qanot himoyachisi va sardori.", "sport"),
+    ("Miroslav Kloze", "Jahon chempionatlari tarixidagi eng ko‘p gol urgan futbolchi.", "sport"),
+    ("Lukas Podolski", "Kuchli chap oyoq zarbasiga ega nemis futbolchisi.", "sport"),
+    ("Fernando Torres", "Ispaniyalik mashhur hujumchi.", "sport"),
+    ("David Vilya", "Ispaniya termasi tarixidagi eng yaxshi to‘purarlardan biri.", "sport"),
+    ("Xabi Alonso", "Ispaniyalik sobiq yarimhimoyachi va murabbiy.", "sport"),
+    ("Dani Olmo", "Ispaniyalik hujumkor yarimhimoyachi.", "sport"),
+    ("Niko Uilyams", "Ispaniyalik tezkor vinger.", "sport"),
+    ("Alvaro Morata", "Ispaniyalik hujumchi.", "sport"),
+    ("Jordi Alba", "Ispaniyalik tezkor chap qanot himoyachisi.", "sport"),
+    ("Kylian / Ousmane Dembele", "Fransiyalik ikki oyoqda ham o‘ynay oladigan vinger.", "sport"),
+    ("Aurelien Tchuameni", "Fransiyalik tayanch yarimhimoyachi.", "sport"),
+    ("Eduardo Kamavinga", "Fransiyalik yosh yarimhimoyachi.", "sport"),
+    ("Teo Ernandes", "Fransiyalik tezkor chap qanot himoyachisi.", "sport"),
+    ("Dayot Upamekano", "Fransiyalik markaziy himoyachi.", "sport"),
+    ("Rafael Varan", "To‘rt karra Chempionlar ligasi g‘olibi bo‘lgan fransiyalik himoyachi.", "sport"),
+    ("Karim / Olivier Jiru", "Fransiyalik tajribali hujumchi.", "sport"),
+    ("Hugo Lloris", "Fransiyalik sobiq sardor va darvozabon.", "sport"),
+    ("Kasemiro", "Braziliyalik tajribali tayanch yarimhimoyachi.", "sport"),
+
+    # --- Klublar (39 ta) ---
+    ("Real Madrid", "Ispaniyaning eng ko‘p Chempionlar ligasini yutgan qirollik klubi.", "general"),
+    ("Barselona", "Mashhur ispan futbol klubi («Barsa»).", "general"),
+    ("Atletiko Madrid", "Madridning jangovar ispan klubi.", "general"),
+    ("Manchester Yunayted", "Angliyaning eng mashhur va titulli klublaridan biri.", "general"),
+    ("Manchester Siti", "Angliya futbolining zamonaviy grand klubi.", "general"),
+    ("Liverpul", "«You’ll Never Walk Alone» madhiyasi bilan mashhur ingliz klubi.", "general"),
+    ("Arsenal", "Londonning mashhur ingliz futbol klubi.", "general"),
+    ("Chelsi", "Londonning ko‘k rangli mashhur klubi.", "general"),
+    ("Tottenhem", "Shimoliy Londonning mashhur ingliz klubi.", "general"),
+    ("Nyukasl Yunayted", "Angliyaning tarixiy klublaridan biri.", "general"),
+    ("Bavariya (Bayern Munich)", "Germaniyaning eng mashhur va ko‘p sovrinli klubi.", "general"),
+    ("Borussiya Dortmund", "Sariq-qora rangli mashhur nemis klubi.", "general"),
+    ("Bayer Leverkuzen", "Germaniyaning mashhur futbol klubi.", "general"),
+    ("RB Leypsig", "Germaniyaning zamonaviy klublaridan biri.", "general"),
+    ("Yuventus", "«Keksa sinyora» nomi bilan tanilgan italyan klubi.", "general"),
+    ("Inter Milan", "Milanning «Neradzurri» futbol klubi.", "general"),
+    ("AC Milan", "Yevropada eng ko‘p sovrin yutgan italyan klublaridan biri.", "general"),
+    ("Napoli", "Neapol shahrining mashhur italyan klubi.", "general"),
+    ("Roma", "Rimning mashhur italyan futbol klubi.", "general"),
+    ("PSJ (Paris Saint-Germain)", "Fransiyaning eng mashhur futbol klubi.", "general"),
+    ("Marsel", "Fransiyaning tarixiy futbol klubi.", "general"),
+    ("Monako", "Fransiya chempionatining mashhur klubi.", "general"),
+    ("Ayaks", "Niderlandiyaning yosh iqtidorlarni tarbiyalovchi afsonaviy klubi.", "general"),
+    ("PSV Eyndxoven", "Niderlandiyaning mashhur futbol klubi.", "general"),
+    ("Portu", "Portugaliyaning eng kuchli klublaridan biri.", "general"),
+    ("Benfika", "Portugaliyaning mashhur futbol klubi.", "general"),
+    ("Sporting Lissabon", "Portugaliyaning taniqli klubi.", "general"),
+    ("Seltik", "Shotlandiyaning eng mashhur futbol klubi.", "general"),
+    ("Reynjers", "Shotlandiyaning mashhur futbol klubi.", "general"),
+    ("Galatasaroy", "Turkiyaning eng mashhur futbol klublaridan biri.", "general"),
+    ("Fenerbahche", "Istanbulning mashhur turk klubi.", "general"),
+    ("Beshiktosh", "Turkiyaning taniqli futbol klubi.", "general"),
+    ("Al-Hilol", "Saudiya Arabistonining eng mashhur klublaridan biri.", "general"),
+    ("Al-Nassr", "Saudiya Arabistonining taniqli futbol klubi.", "general"),
+    ("Inter Mayami", "AQSh MLS ligasidagi mashhur klub.", "general"),
+    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan futbol klubi.", "general"),
+    ("Nasaf", "Qarshining mashhur o‘zbek futbol klubi.", "general"),
+    ("Neftchi", "Farg‘onaning tarixiy o‘zbek futbol klubi.", "general"),
+    ("Bunyodkor", "Toshkentning mashhur o‘zbek futbol klubi.", "general"),
+
+    # --- Murabbiylar (29 ta) ---
+    ("Pep Gvardiola", "Taktik yangiliklari va ko‘p sovrinlari bilan mashhur ispaniyalik murabbiy.", "sport"),
+    ("Karlo Anchelotti", "Chempionlar ligasini eng ko‘p yutgan afsonaviy murabbiylardan biri.", "sport"),
+    ("Joze Mourinyo", "«Special One» lakabli mashhur portugaliyalik murabbiy.", "sport"),
+    ("Yurgen Klopp", "«Heavy metal» futboli va emotsiyalari bilan tanilgan nemis murabbiyi.", "sport"),
+    ("Ser Aleks Fergyuson", "«Manchester Yunayted»ni 26 yil boshqargan afsonaviy shotlandiyalik murabbiy.", "sport"),
+    ("Arsen Venger", "«Arsenal»ni uzoq yillar boshqargan fransiyalik murabbiy.", "sport"),
+    ("Xavi Ernandes", "«Barselona»ning sobiq bosh murabbiyi.", "sport"),
+    ("Xansi Flik", "Germaniyalik mashhur futbol murabbiyi.", "sport"),
+    ("Luis Enrike", "Ispaniyalik mashhur murabbiy.", "sport"),
+    ("Diego Simeone", "«Atletiko Madrid»ning hissiyotli argentinalik murabbiyi.", "sport"),
+    ("Zinedin Zidan", "Ketma-ket 3 marta Chempionlar ligasini yutgan murabbiy.", "sport"),
+    ("Tomas Tuxel", "Germaniyalik mashhur futbol murabbiyi.", "sport"),
+    ("Antonio Konte", "Italiyalik talabchan va sovrindor murabbiy.", "sport"),
+    ("Massimiliano Allegri", "Italiyalik tajribali murabbiy.", "sport"),
+    ("Simo­ne Indzagi", "Italiyalik mashhur futbol murabbiyi.", "sport"),
+    ("Xabi Alonso", "Ispaniyalik yosh va muvaffaqiyatli murabbiy.", "sport"),
+    ("Unai Emeri", "Yevropa ligasi rekordchisi bo‘lgan ispaniyalik murabbiy.", "sport"),
+    ("Mikel Arteta", "«Arsenal» bosh murabbiyi.", "sport"),
+    ("Lionel Skaloni", "Argentina bilan Jahon chempionati va Kopa Amerikani yutgan murabbiy.", "sport"),
+    ("Didye Desham", "Futbolchi va murabbiy sifatida jahon chempioni bo‘lgan fransiyalik.", "sport"),
+    ("Garet Sautgeyt", "Angliya terma jamoasining sobiq bosh murabbiyi.", "sport"),
+    ("Luis de la Fuente", "Yevropa chempioni bo‘lgan ispaniyalik murabbiy.", "sport"),
+    ("Yulian Nagelsmann", "Germaniyalik zamonaviy murabbiy.", "sport"),
+    ("Maurisio Pochettino", "Argentinalik mashhur futbol murabbiyi.", "sport"),
+    ("Marselo Byelsa", "Argentinalik tajribali va o‘ziga xos murabbiy.", "sport"),
+    ("Yoxakim Lyov", "2014-yilgi jahon chempioni bo‘lgan nemis murabbiyi.", "sport"),
+    ("Visente del Boske", "Jahon va Yevropa chempioni bo‘lgan ispaniyalik murabbiy.", "sport"),
+    ("Fabio Kapello", "Italiyalik tajribali murabbiy.", "sport"),
+    ("Srechko Katanets", "O‘zbekiston milliy terma jamoasining sobiq bosh murabbiyi.", "sport"),
+]
+
+# ================= MULTIK QAHRAMONLAR (60 TA ROL) =================
+CARTOON_ROLES: list[tuple[str, str, str]] = [
+    ("Po", "«Kung Fu Panda» multfilmidagi kung-fu ustasi bo‘lgan quvnoq panda.", "general"),
+    ("Tay Lung", "Usta Shifuning sobiq shogirdi, qamoqdan qochgan qudratli qor qoploni.", "general"),
+    ("Lord Shen", "To‘p qurollari yaratgan ayyor oq tovus («Kung Fu Panda 2» yovuzi).", "general"),
+    ("General Kay", "Ruhlar olamidan qaytgan yashil ko‘zli yovuz ho‘kiz («Kung Fu Panda 3»).", "general"),
+    ("Usta Shifu", "Poni kung-fuga o‘rgatgan qattiqqo‘l, ammo mehribon ustoz.", "general"),
+    ("Usta Oogway", "«Kung Fu Panda»dagi donishmand keksa toshbaqa.", "general"),
+    ("Tigress", "Beshlikning eng kuchli va jiddiy a’zosi bo‘lgan yo‘lbars.", "general"),
+    ("Mantis", "Kichkina, ammo chaqqon beshiktervatar («Kung Fu Panda» qahramoni).", "general"),
+    ("Monkey", "Quvnoq va chaqqon maymun («Kung Fu Panda» qahramoni).", "general"),
+    ("Crane", "«Kung Fu Panda»dagi turna qahramoni.", "general"),
+    ("Viper", "«Kung Fu Panda»dagi ilon qahramoni.", "general"),
+    ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
+    ("Eshak (Donkey)", "Shrekning sergap va kulgili sadoqatli do‘sti.", "general"),
+    ("Etikli Mushuk (Puss in Boots)", "Qilichboz, jasur va ayyor mushuk.", "general"),
+    ("Fiona", "Shrekning rafiqasi, kunduzi malika, kechasi yashil mahluq.", "general"),
+    ("Ajdaho", "«Shrek» multfilmidagi ulkan va olov purkaydigan ajdaho.", "general"),
+    ("Sid", "«Muzlik davri» multfilmidagi gapdon va kulgili dangasa jonivor.", "general"),
+    ("Manni", "«Muzlik davri»dagi mehribon va kuchli mamont.", "general"),
+    ("Diego", "«Muzlik davri»dagi qilichtish yo‘lbars.", "general"),
+    ("Skrat", "Doim yong‘oq ortidan quvib yuradigan qilichtish olmaxon.", "general"),
+    ("Shkiper", "«Madagaskar» pingvinlarining qat’iyatli va aqlli sardori.", "general"),
+    ("Kovalski", "«Madagaskar» pingvinlarining ixtirochi va tahlilchi a’zosi.", "general"),
+    ("Riko", "«Madagaskar» pingvinlarining portlovchi va jangovar a’zosi.", "general"),
+    ("Prapor", "«Madagaskar» pingvinlarining eng kichik, mehribon va quvnoq a’zosi.", "general"),
+    ("Elsa", "Muz va qor kuchiga ega malika («Frozen» multfilmidan).", "general"),
+    ("Anna", "Elzaning quvnoq, sadoqatli va jasur singlisi («Frozen»).", "general"),
+    ("Olaf", "«Frozen» multfilmidagi quvnoq qor odam.", "general"),
+    ("Rapunzel", "Juda uzun tillarang sochli multfilm malikasi («Tangled»).", "general"),
+    ("Flynn Rider", "Rapunzelga hamroh bo‘lgan quvnoq sarguzashtchi yigit.", "general"),
+    ("Simba", "«The Lion King» multfilmidagi sher podshoh.", "general"),
+    ("Timon", "«Hakuna Matata» shiori bilan yashovchi quvnoq merkat.", "general"),
+    ("Pumbaa", "Timonning eng yaqin do‘sti bo‘lgan quvnoq to‘ng‘izcha.", "general"),
+    ("Nemo", "Okeanda yo‘qolib qolgan kichkina baliqcha («Finding Nemo»).", "general"),
+    ("Dori", "Xotirasi tez unutadigan, lekin juda mehribon ko‘k baliqcha.", "general"),
+    ("Maugli", "Junglida o‘sgan inson bolasi («The Jungle Book»).", "general"),
+    ("Balu", "Maugliga hayotni o‘rgatgan quvnoq va dangasa ayiq.", "general"),
+    ("Bagira", "Mauglini himoya qiladigan aqlli qora pantera.", "general"),
+    ("Sherkon", "Junglidagi yovuz va kuchli yo‘lbars («Maugli»).", "general"),
+    ("Kaa", "Gipnoz qila oladigan ulkan ilon («Maugli»).", "general"),
+    ("Papa Smurf", "Smurflar qishlog‘ining qizil qalpoqli donishmand rahbari.", "general"),
+    ("Smurfetta", "Smurflar orasidagi mashhur qahramon.", "general"),
+    ("Gargamel", "Smurflarni tutmoqchi bo‘ladigan kulgili va ayyor jodugar.", "general"),
+    ("Azrael", "Gargamelning kulgili mushugi.", "general"),
+    ("Chaqmoq Makvin (Cars)", "«Tachki» multfilmidagi 95-raqamli poygachi mashina.", "general"),
+    ("Metr", "Makvinning sodiq va hazilkash evakuator do‘sti.", "general"),
+    ("Sonik", "Yashin tezligida yuguradigan ko‘k tipratikan.", "general"),
+    ("G‘azablangan qushlar (Angry Birds)", "Cho‘chqalarga qarshi kurashadigan mashhur qushlar qahramoni.", "general"),
+    ("Minion", "Sariq, kichkina va kulgili multfilm jonzoti.", "general"),
+    ("Gru", "Minionlarning xo‘jayini, sobiq yovuz qahramon.", "general"),
+    ("Vektor", "«Yaxshi bo‘lish osonmi» multfilmidagi kulgili yovuz qahramon.", "general"),
+    ("SpongeBob", "Dengiz ostida yashovchi sariq gubka.", "general"),
+    ("Tom", "Jerrini tuta olmaydigan mashhur kulrang mushuk.", "general"),
+    ("Jerry", "Tomni doim dog‘da qoldiradigan aqlli sichqoncha.", "general"),
+    ("Mikki Maus", "Disney studiyasining eng mashhur sichqoncha qahramoni.", "general"),
+    ("Donald Dak", "Tez jahli chiqadigan mashhur oq o‘rdak.", "general"),
+    ("Tom (Talking Tom)", "Gapira oladigan mashhur kulrang mushuk qahramoni.", "general"),
+    ("Pinokkio", "Yolg‘on gapirsa burni uzayadigan yog‘och bola.", "general"),
+    ("Garfild", "Lazanyani yaxshi ko‘radigan dangasa sariq mushuk.", "general"),
+]
+
+# ================= KINO QAHRAMONLARI (69 TA ROL) =================
+MOVIE_CHARACTER_ROLES: list[tuple[str, str, str]] = [
+    ("Temir odam (Iron Man / Tony Stark)", "Maxsus temir kostyumli milliarder ixtirochi superqahramon.", "general"),
+    ("O‘rgimchak odam (Spider-Man)", "Devorlarga tirmashadigan va to‘r otadigan mashhur superqahramon.", "general"),
+    ("Kapitan Amerika (Captain America)", "Qalqonli superaskar.", "general"),
+    ("Tor (Thor)", "Molnir bolg‘asiga ega momaqaldiroq xudosi.", "general"),
+    ("Hulk", "Jahli chiqqanda ulkan yashil maxluqqa aylanadigan qahramon.", "general"),
+    ("Qora beva (Black Widow)", "Mohir josus va jangchi ayol superqahramon.", "general"),
+    ("Doktor Strenj (Doctor Strange)", "Sehr va mistik kuchlarga ega superqahramon.", "general"),
+    ("Qora pantera (Black Panther)", "Vakanda qiroli va superqahramon.", "general"),
+    ("Chumoli odam (Ant-Man)", "Hajmini kichraytira oladigan superqahramon.", "general"),
+    ("Yulduzli Lord (Star-Lord)", "Galaktika qo‘riqchilari yetakchisi.", "general"),
+    ("Groot", "«I am Groot» deydigan daraxt qahramon.", "general"),
+    ("Roket (Rocket Raccoon)", "Qurol-yarog‘ ustasi bo‘lgan yenot qahramon.", "general"),
+    ("Loki", "Torning ukasi, ayyorlik va yolg‘on xudosi.", "general"),
+    ("Thanos", "Cheksizlik toshlarini yig‘moqchi bo‘lgan ulkan yovuz qahramon.", "general"),
+    ("Deadpool", "Hazilkash va o‘lmas anti-qahramon.", "general"),
+    ("Rosomaxa (Wolverine)", "Adamantiy tirnoqlarga ega mashhur qahramon.", "general"),
+    ("Venom", "O‘tkir tishli va qora simbiot bilan birlashgan qahramon.", "general"),
+    ("Vanda Maksimoff / Qizil jodugar (Scarlet Witch)", "Kuchli sehr va telekinez qobiliyatiga ega qahramon.", "general"),
+    ("Betmen (Batman)", "Ko‘rshapalak niqobli Gotem qahramoni.", "general"),
+    ("Supermen (Superman)", "Ucha oladigan va lazer ko‘zli superqahramon.", "general"),
+    ("Mo‘jizakor ayol (Wonder Woman)", "Kuchli va jasur superqahramon ayol.", "general"),
+    ("Akvamen (Aquaman)", "Dengizlar hukmdori bo‘lgan superqahramon.", "general"),
+    ("Flesh (The Flash)", "Yashin tezligida yugura oladigan superqahramon.", "general"),
+    ("Joker", "Batmanning eng mashhur kulgili va xavfli dushmani.", "general"),
+    ("Garri Potter (Harry Potter)", "Peshonasida chaqmoq chandig‘i bor yosh sehrgar.", "general"),
+    ("Germiona Greynjer (Hermione Granger)", "Xogvartsning eng bilimdon va aqlli o‘quvchisi.", "general"),
+    ("Ron Uizli (Ron Weasley)", "Garri Potterning eng yaqin do‘sti.", "general"),
+    ("Albus Dambldor", "Xogvartsning donishmand direktori.", "general"),
+    ("Severus Snegg (Snape)", "Xogvartsning sirli va kuchli sehrgar o‘qituvchisi.", "general"),
+    ("Lord Voldemort", "Garri Potterning asosiy yovuz dushmani.", "general"),
+    ("Hagrid", "Xogvartsning ulkan va mehribon o‘rmon qo‘riqchisi.", "general"),
+    ("Drako Malfoy", "Garri Potterning Xogvartsdagi raqibi.", "general"),
+    ("Jek Vorobyov (Jack Sparrow)", "«Karib dengizi qaroqchilari»dagi mashhur kapitan.", "general"),
+    ("Terminator (T-800)", "Kelajakdan kelgan temir robot qahramon.", "general"),
+    ("Indiana Jons", "Qadimiy xazinalar izlovchi arxeolog va sarguzashtchi.", "general"),
+    ("Jeyms Bond (007)", "Eng mashhur maxfiy agent.", "general"),
+    ("Qirol Artur", "Ekskalibur qilichi va Davra stoli ritsarlari afsonaviy qiroli.", "general"),
+    ("Merlin", "Buyuk afsonaviy sehrgar, Qirol Arturning ustozi.", "general"),
+    ("Jon Uik (John Wick)", "Mashhur jangari film qahramoni.", "general"),
+    ("Dominik Toretto (Forsaj)", "«Oila»ni hamma narsadan ustun qo‘yuvchi poygachi qahramon.", "general"),
+    ("Optimus Praym (Transformerlar)", "Avtobotlarning adolatli va ulkan robot sardori.", "general"),
+    ("Bamblbi (Bumblebee — Transformerlar)", "Do‘stona va tezkor sariq avtobot.", "general"),
+    ("King Kong", "Afsonaviy ulkan gorilla.", "general"),
+    ("Godzilla", "Okeandagi afsonaviy ulkan maxluq.", "general"),
+    ("Sherlok Xolms", "Mantiq va kuzatuv bilan sirlarni ochuvchi mashhur izquvar.", "general"),
+    ("Villi Vonka", "Sehrli shokolad fabrikasi egasi.", "general"),
+    ("Kruella (Cruella)", "O‘ziga xos uslub va moda ixlosmandi bo‘lgan mashhur qahramon.", "general"),
+    ("Malefisenta", "Sehrli qora kuchga ega mashhur ertak yovuzi.", "general"),
+    ("Peddington (Ayiqcha Peddington)", "Apelsin murabbosini yaxshi ko‘radigan muloyim ayiqcha.", "general"),
+    ("Styuart Littl (Oq sichqoncha)", "Oilaga asrab olingan aqlli va jasur oq sichqoncha.", "general"),
+    ("Avatar", "Pandora sayyorasi bilan bog‘liq mashhur kino qahramoni.", "general"),
+    ("Robin Gud", "Boylarning boyligini olib kambag‘allarga ulashuvchi afsonaviy kamonchi.", "general"),
+    ("Maksimus (Gladiator)", "Rim imperiyasining jasur sarkardasi va gladiator.", "general"),
+    ("Brus Li (Kino qahramoni / Chen Chjen obrazi)", "Kino olamidagi afsonaviy jang san’ati qahramoni.", "general"),
+    ("Tomas Shelbi", "«Peaky Blinders» serialidagi aqlli va qat’iyatli qahramon.", "general"),
+    ("Po‘lat Alemdar", "«Qashqirlar makoni» serialining bosh qahramoni.", "general"),
+    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni (serial/tarix).", "general"),
+    ("Xurram Sulton", "Usmonli imperiyasining mashhur malikasi.", "general"),
+    ("Ibrohim Posho (Muhtasham yuz yil)", "«Muhtasham yuz yil» serialidagi bosh vazir va qahramon.", "general"),
+    ("Sumbul og‘a", "«Muhtasham yuz yil» serialidagi saroy xodimi, kulgili obraz.", "general"),
+    ("Mister Bin", "Kamgap, ammo kulgili vaziyatlarga tushadigan komik qahramon.", "general"),
+    ("Kevin Makkallister", "Uyda yolg‘iz qolib o‘g‘rilarga tuzoq qo‘ygan bolakay.", "general"),
+    ("Shurik (Kavkaz asirasi / Operatsiya Y)", "Ko‘zoynakli, sodda va topqir talaba qahramon.", "general"),
+    ("Shum bola (Qoravoy)", "Sho‘x va sarguzashtsevar o‘zbek kino qahramoni.", "general"),
+    ("Ivan Vasilyevich", "«Ivan Vasilyevich kasbini o‘zgartiradi» filmidagi mashhur obraz.", "general"),
+    ("Charli Chaplin (Daydi)", "Ovozsiz kino davrining afsonaviy «Daydi» obrazi.", "general"),
+    ("Kamol Soydere", "«Sevgi iztirobi» serialining bosh qahramoni.", "general"),
+    ("Amir Kozcuoğlu", "«Sevgi iztirobi» serialidagi mashhur qahramon.", "general"),
+    ("Nihan Sezin", "«Sevgi iztirobi» serialining bosh qahramonlaridan biri.", "general"),
+]
+
+# ================= AKTYORLAR (57 TA ROL) =================
+ACTOR_ROLES: list[tuple[str, str, str]] = [
+    ("Jeki Chan", "Kulgili jangovar filmlar va o‘zi bajaradigan tryuklari bilan mashhur aktyor.", "general"),
+    ("Dueyn Jonson (Skala)", "«Forsaj» va sarguzasht filmlar yulduzi bo‘lgan aktyor.", "general"),
+    ("Jeyson Stetxem", "Jangari filmlari bilan mashhur britaniyalik aktyor.", "general"),
+    ("Skott Edkins (Yuriy Boyka)", "Jangovar filmlar va Boyka roli bilan tanilgan aktyor.", "general"),
+    ("Arnold Shvartsenegger", "Afsonaviy bodibilder va jangari filmlar aktyori.", "general"),
+    ("Silvestr Stallone", "«Rokki» va «Rembo» filmlari yulduzi bo‘lgan aktyor.", "general"),
+    ("Jan-Klod Van Damm", "Jang san’atlari filmlari bilan mashhur aktyor.", "general"),
+    ("Tom Kruz", "«Uddalab bo‘lmas topshiriq» filmlari yulduzi bo‘lgan aktyor.", "general"),
+    ("Leonardo Di Kaprio", "«Titanik» va ko‘plab mashhur filmlar yulduzi bo‘lgan aktyor.", "general"),
+    ("Bred Pitt", "Mashhur amerikalik kino aktyori.", "general"),
+    ("Uill Smit", "Mashhur amerikalik aktyor va ijodkor.", "general"),
+    ("Jonni Depp", "Ko‘plab unutilmas rollari bilan tanilgan mashhur aktyor.", "general"),
+    ("Kianu Rivz", "«Matritsa» va «Jon Uik» filmlari yulduzi bo‘lgan aktyor.", "general"),
+    ("Jim Kerri", "Mimikasi va komediyalari bilan mashhur aktyor.", "general"),
+    ("Rowan Atkinson", "Mister Bin rolini ijro etgan mashhur britaniyalik aktyor.", "general"),
+    ("Morgan Friman", "Mashhur amerikalik kino aktyori.", "general"),
+    ("Robert Dauni Jr.", "«Temir odam» va boshqa ko‘plab filmlar yulduzi bo‘lgan aktyor.", "general"),
+    ("Kris Xemsvort", "Tor roli bilan mashhur avstraliyalik aktyor.", "general"),
+    ("Tom Xolland", "Mashhur britaniyalik kino aktyori.", "general"),
+    ("Zendaya", "Mashhur amerikalik aktrisa.", "general"),
+    ("Anjelina Joli", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Skarlett Yoxansson", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Burak O‘zchivit", "Turk seriallari orqali juda mashhur bo‘lgan aktyor.", "general"),
+    ("Nejati Shashmaz", "«Qashqirlar makoni» serialidagi roli bilan tanilgan aktyor.", "general"),
+    ("Shohrux Xon", "Mashhur hind kino aktyori.", "general"),
+    ("Amir Xon", "Mashhur hind kino aktyori.", "general"),
+    ("Salmon Xon", "Mashhur hind kino aktyori.", "general"),
+    ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
+    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Murod Rajabov", "O‘zbekiston xalq artisti, mashhur kino va teatr aktyori.", "general"),
+    ("Neslihan Atagül", "«Sevgi iztirobi» seriali yulduzi bo‘lgan turk aktrisasi.", "general"),
+    ("Kaan Urgancıoğlu", "«Sevgi iztirobi» va «Hukm» seriallari bilan tanilgan turk aktyori.", "general"),
+    ("Meryem Uzerli", "«Muhtasham yuz yil» seriali bilan tanilgan aktrisa.", "general"),
+    ("Kilian Merfi (Cillian Murphy)", "Mashhur irlandiyalik kino aktyori.", "general"),
+    ("Kris Evans (Chris Evans)", "Mashhur amerikalik kino aktyori.", "general"),
+    ("Mark Ruffalo", "Mashhur amerikalik kino aktyori.", "general"),
+    ("Benedikt Kamberbetch", "Mashhur britaniyalik kino va teatr aktyori.", "general"),
+    ("Deniel Redkliff", "Mashhur britaniyalik kino aktyori.", "general"),
+    ("Emma Uotson", "Mashhur britaniyalik aktrisa.", "general"),
+    ("Denzel Vashington", "Mashhur amerikalik kino aktyori.", "general"),
+    ("Margo Robbi (Margot Robbie)", "Mashhur avstraliyalik aktrisa.", "general"),
+    ("Gal Gadot", "Mashhur isroillik aktrisa.", "general"),
+    ("Jennifer Lourens", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Anne Xeteuey", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Dilnoza Kubayeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Kolin Morgan", "«Merlin» serialidagi bosh rol ijrochisi bo‘lgan aktyor.", "general"),
+    ("Bredli Jeyms", "«Merlin» serialidagi Qirol Artur roli ijrochisi bo‘lgan aktyor.", "general"),
+    ("Javohir Zokirov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Bobur Yo‘ldoshev", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Farrux Soipov", "Mashhur o‘zbek kino aktyori.", "general"),
+    ("Yulduz Rajabova", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Ra’no Shodiyeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Saida Rametova", "O‘zbekiston xalq artisti, mashhur aktrisa.", "general"),
+    ("Halit Ergenç", "Mashhur turk kino va serial aktyori.", "general"),
+    ("Elizabet Olsen", "Mashhur amerikalik kino aktrisasi.", "general"),
+    ("Rayn Reynolds", "Mashhur kanadalik-amerikalik kino aktyori.", "general"),
+]
+
+MODE_POOLS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
+    "random": ("🎲 Asosiy o‘yin (Random)", ROLES),
+    "football": ("⚽ Futbol olami", FOOTBALL_ROLES),
+    "cartoon": ("🧸 Multik qahramonlar", CARTOON_ROLES),
+    "movies": ("🎬 Kino qahramonlari", MOVIE_CHARACTER_ROLES),
+    "actors": ("🌟 Aktyorlar", ACTOR_ROLES),
+}
+
 SHORT_BOT_DESCRIPTION = (
     "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob va ovoz berish orqali kimligingizni toping."
 )
@@ -288,6 +726,8 @@ dp = Dispatcher()
 
 games: dict[int, dict] = {}
 pending_guess: dict[int, int] = {}
+# Real hayotda (PM orqali) rol tarqatish uchun foydalanuvchi holatlari
+offline_sessions: dict[int, dict] = {}
 
 
 def load_stats() -> dict:
@@ -443,7 +883,7 @@ GUIDE_TEXT = (
     "⚙️ <b>Guruhda o‘ynash tartibi:</b>\n"
     "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
     "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
-    "• O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
+    "• Rejimni tanlang, O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
     "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring.\n"
     "• Statistika: /groupstat (guruh reytingi) va /perstat (shaxsiy balingiz)."
 )
@@ -466,6 +906,27 @@ def start_kb() -> InlineKeyboardMarkup:
 def continue_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="▶️ Continue", callback_data="admin_continue")]
+    ])
+
+
+def mode_select_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="select_mode:random")],
+        [InlineKeyboardButton(text="⚽ Futbol olami", callback_data="select_mode:football")],
+        [InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="select_mode:cartoon")],
+        [InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="select_mode:movies")],
+        [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="select_mode:actors")],
+        [InlineKeyboardButton(text="🤝 Real hayotda o‘ynash", callback_data="select_mode:reallife")],
+    ])
+
+
+def reallife_pool_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="rl_pool:random")],
+        [InlineKeyboardButton(text="⚽ Futbol olami", callback_data="rl_pool:football")],
+        [InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="rl_pool:cartoon")],
+        [InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="rl_pool:movies")],
+        [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="rl_pool:actors")],
     ])
 
 
@@ -968,13 +1429,13 @@ async def cmd_newgame(message: Message):
     u = message.from_user
     record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
 
-    me = await bot.get_me()
     old = games.pop(message.chat.id, None)
     if old:
         cancel_timer(old)
 
     games[message.chat.id] = {
-        "status": "lobby",
+        "status": "selecting_mode",
+        "mode": "random",
         "chat_title": message.chat.title or "Guruh",
         "players": {},
         "order": [],
@@ -991,11 +1452,143 @@ async def cmd_newgame(message: Message):
     }
 
     await message.answer(
+        "🎮 <b>Yangi o‘yin uchun rejimni tanlang:</b>",
+        reply_markup=mode_select_kb(),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("select_mode:"))
+async def on_select_mode(callback: CallbackQuery):
+    if not callback.message:
+        return
+    chat_id = callback.message.chat.id
+    if not await is_group_admin(chat_id, callback.from_user.id if callback.from_user else None):
+        await callback.answer("Faqat guruh adminlari tanlay oladi!", show_alert=True)
+        return
+
+    game = games.get(chat_id)
+    if not game or game["status"] != "selecting_mode":
+        await callback.answer("Bu menyu faol emas.", show_alert=True)
+        return
+
+    mode = callback.data.split(":", 1)[1]
+    me = await bot.get_me()
+
+    if mode == "reallife":
+        games.pop(chat_id, None)
+        uid = callback.from_user.id
+        offline_sessions[uid] = {
+            "step": "choosing_pool",
+            "pool_key": "random",
+            "names": [],
+        }
+        try:
+            await bot.send_message(
+                uid,
+                "🤝 <b>Real hayotda o‘ynash rejimi</b>\n\n"
+                "Guruhda navbat va taymersiz, yonma-yon o‘tirib jonli o‘ynash uchun "
+                "avval rollar bazasini tanlang:",
+                reply_markup=reallife_pool_kb(),
+                parse_mode="HTML"
+            )
+            await callback.message.edit_text(
+                f"🤝 <b>Real hayotda o‘ynash rejimi</b>\n"
+                f"Boshqaruv shaxsiy xabarga (@{esc(me.username)}) yuborildi — guruhda navbat va taymer yoqilmaydi.",
+                parse_mode="HTML"
+            )
+        except Exception:
+            offline_sessions.pop(uid, None)
+            await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
+            return
+        await callback.answer("Shaxsiy xabarni tekshiring!")
+        return
+
+    mode_title, pool = MODE_POOLS.get(mode, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    game["mode"] = mode
+    game["pool"] = pool
+    game["status"] = "lobby"
+
+    await callback.message.edit_text(
         f"🎭 <b>«Men kimman?» (@{esc(me.username)}) — yangi o‘yin ochildi!</b>\n"
+        f"📂 Rejim: <b>{esc(mode_title)}</b>\n\n"
         "1. Avval botga shaxsiy chatda /start bosing.\n"
         "2. Pastdagi tugmalardan o‘zingizga mosini bosib qo‘shiling.\n"
         "3. Kamida 2 kishi bo‘lgach /startgame yuboring.",
         reply_markup=join_kb(),
+        parse_mode="HTML"
+    )
+    await callback.answer(f"{mode_title} tanlandi!")
+
+
+@dp.callback_query(F.data.startswith("rl_pool:"))
+async def on_rl_pool(callback: CallbackQuery):
+    uid = callback.from_user.id
+    sess = offline_sessions.get(uid)
+    if not sess:
+        await callback.answer("Sessiya topilmadi. Guruhda /newgame bosing.", show_alert=True)
+        return
+
+    pool_key = callback.data.split(":", 1)[1]
+    title, _ = MODE_POOLS.get(pool_key, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    sess["pool_key"] = pool_key
+    sess["step"] = "entering_names"
+    sess["names"] = []
+
+    await callback.answer(f"{title} tanlandi!")
+    await callback.message.edit_text(
+        f"🤝 <b>Real hayotda o‘ynash</b> — <b>{esc(title)}</b>\n\n"
+        "Endi o‘yinchilarning ismlarini yuboring (kamida 2 kishi).\n"
+        "Har bir ismni alohida xabarda yoki vergul / yangi qator bilan yozishingiz mumkin.\n"
+        "Tayyor bo‘lgach <code>/tarqat</code> deb yozing.",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("tarqat"), F.chat.type == "private")
+async def cmd_rl_distribute(message: Message):
+    uid = message.from_user.id
+    sess = offline_sessions.get(uid)
+    if not sess or sess.get("step") != "entering_names":
+        return
+
+    names = sess.get("names", [])
+    if len(names) < 2:
+        await message.answer("Kamida 2 ta o‘yinchi ismini yuboring.")
+        return
+
+    pool_key = sess.get("pool_key", "random")
+    title, pool = MODE_POOLS.get(pool_key, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    available = list(pool)
+    random.shuffle(available)
+
+    if len(available) < len(names):
+        await message.answer("Tanlangan bazada o‘yinchilar soniga yetarli rol topilmadi.")
+        return
+
+    assigned = []
+    for idx, pname in enumerate(names):
+        role, desc, _ = available[idx]
+        assigned.append((pname, role, desc))
+
+    # Har bir o'yinchiga O'ZIDAN BOSHQA barcha ishtirokchilarning rollarini ko'rsatamiz
+    blocks = []
+    for i, (viewer_name, _, _) in enumerate(assigned):
+        others = []
+        for j, (other_name, r_name, r_desc) in enumerate(assigned):
+            if i != j:
+                others.append(
+                    f"  • <b>{esc(other_name)}</b> — <b>{esc(r_name)}</b>\n"
+                    f"    <i>{esc(r_desc)}</i>"
+                )
+        blocks.append(
+            f"👤 <b>{esc(viewer_name)}</b> uchun (o‘z rolini ko‘rmaydi):\n" + "\n".join(others)
+        )
+
+    offline_sessions.pop(uid, None)
+    await message.answer(
+        f"🎲 <b>Rollar tayyor!</b> ({esc(title)})\n"
+        "Har bir ishtirokchiga o‘zidan boshqa barchaning roli ko‘rsatildi:\n\n" + "\n\n".join(blocks),
         parse_mode="HTML"
     )
 
@@ -1041,8 +1634,9 @@ async def on_join(callback: CallbackQuery):
         f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
         for p in game["players"].values()
     )
+    mode_title = MODE_POOLS.get(game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
     await callback.message.edit_text(
-        f"🎭 <b>«Men kimman?» lobbisi</b>\n\nIshtirokchilar ({len(game['players'])}):\n{names}\n\n"
+        f"🎭 <b>«Men kimman?» lobbisi</b> ({esc(mode_title)})\n\nIshtirokchilar ({len(game['players'])}):\n{names}\n\n"
         f"Boshlash uchun /startgame bosing.",
         reply_markup=join_kb(),
         parse_mode="HTML"
@@ -1071,6 +1665,8 @@ async def cmd_startgame(message: Message):
     safe_title = message.chat.title or game.get("chat_title") or "Guruh"
     game["chat_title"] = safe_title
 
+    pool = game.get("pool") or MODE_POOLS.get(game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[1]
+
     pids = list(game["players"].keys())
     random.shuffle(pids)
 
@@ -1080,11 +1676,13 @@ async def cmd_startgame(message: Message):
     for uid in sorted_pids:
         gender = game["players"][uid]["gender"]
         if gender == "female":
-            pool = [r for r in ROLES if r[2] != "sport" and r[0] not in used_roles]
+            candidate_pool = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
+            if not candidate_pool:
+                candidate_pool = [r for r in pool if r[0] not in used_roles]
         else:
-            pool = [r for r in ROLES if r[0] not in used_roles]
+            candidate_pool = [r for r in pool if r[0] not in used_roles]
 
-        role, desc, _ = random.choice(pool)
+        role, desc, _ = random.choice(candidate_pool)
         used_roles.add(role)
         game["players"][uid]["role"] = role
         game["players"][uid]["desc"] = desc
@@ -1186,12 +1784,31 @@ async def on_found_answer(callback: CallbackQuery):
 
 
 @dp.message(F.chat.type == "private", F.text)
-async def on_private_guess(message: Message):
+async def on_private_text(message: Message):
     if message.text.startswith("/"):
         return
 
     uid = message.from_user.id
     upsert_profile(uid, message.from_user.full_name, message.from_user.username)
+
+    sess = offline_sessions.get(uid)
+    if sess and sess.get("step") == "entering_names":
+        raw_parts = [
+            part.strip()
+            for line in message.text.splitlines()
+            for part in line.split(",")
+            if part.strip()
+        ]
+        if raw_parts:
+            sess["names"].extend(raw_parts)
+            joined = "\n".join(f"{i + 1}. {esc(n)}" for i, n in enumerate(sess["names"]))
+            await message.answer(
+                f"✅ Qo‘shildi! Hozirgi o‘yinchilar ({len(sess['names'])}):\n{joined}\n\n"
+                "Yana ism yuboring yoki rollarni tarqatish uchun <code>/tarqat</code> yuboring.",
+                parse_mode="HTML"
+            )
+        return
+
     chat_id = pending_guess.get(uid)
     if not chat_id:
         return
