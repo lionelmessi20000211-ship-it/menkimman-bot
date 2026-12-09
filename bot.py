@@ -87,6 +87,8 @@ ROLES: list[tuple[str, str, str]] = [
     ("Ben 10", "Sehrli soati orqali o‘zga sayyoraliklarga aylanadigan bola.", "general"),
     ("Garfild", "Lazanyani yaxshi ko‘radigan dangasa sariq mushuk.", "general"),
     ("Pinokkio (Buratino)", "Yolg‘on gapirsa burni uzayadigan yog‘och bola.", "general"),
+    ("Malefisenta", "Sehrli qora kuchga ega mashhur ertak yovuzi.", "general"),
+    ("Skar (Qirol Sher)", "Simbaning amakisi, taxtni tortib olmoqchi bo‘lgan ayyor sher.", "general"),
 
     # ================= 2. KINO VA KOMIKS QAHRAMONLARI =================
     ("O‘rgimchak odam", "Devorlarga tirmashadigan va to‘r otadigan mashhur superqahramon.", "general"),
@@ -179,6 +181,21 @@ ROLES: list[tuple[str, str, str]] = [
     ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
     ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
     ("Hojiboy Tojiboyev", "Mashhur o‘zbek so‘z ustasi va qiziqchisi.", "general"),
+    ("Sherali Jo‘rayev", "Afsonaviy o‘zbek hofizi va qo‘shiqchisi («Karvon», «O‘zbegim»).", "general"),
+    ("Yulduz Usmonova", "O‘zbekiston xalq artisti, eng mashhur estrada qo‘shiqchilaridan biri.", "general"),
+    ("Ozodbek Nazarbekov", "Mashhur o‘zbek qo‘shiqchisi va san’at arbobi.", "general"),
+    ("Shohruhxon", "Mashhur o‘zbek estrada qo‘shiqchisi va aktyori.", "general"),
+    ("Ulug‘bek Rahmatullayev", "Ko‘plab xit qo‘shiqlar ijrochisi bo‘lgan mashhur xonanda.", "general"),
+    ("Rayhon", "Mashhur o‘zbek estrada xonandasi.", "general"),
+    ("Munisa Rizayeva", "Mashhur o‘zbek estrada qo‘shiqchisi.", "general"),
+    ("Botir Qodirov", "Ta’sirli qo‘shiqlari bilan tanilgan o‘zbek xonandasi.", "general"),
+    ("Hamdam Sobirov", "Zamonaviy o‘zbek xit qo‘shiqlarining mashhur ijrochisi.", "general"),
+    ("Jaloliddin Ahmadaliyev", "Xalq orasida juda mashhur bo‘lgan o‘zbek qo‘shiqchisi.", "general"),
+    ("Konsta", "Mashhur o‘zbek rep ijrochisi.", "general"),
+    ("Shoxrux (Repper)", "O‘zbek rep olamining eng taniqli ijrochilaridan biri.", "general"),
+    ("MrBeast", "Ulkan budjetli, qimmatbaho va g‘alati chaqiruv videolar bilan mashhur youtuber.", "general"),
+    ("Khaby Lame", "Hech gapirmasdan, kulgili mimika bilan murakkab ishlarni soddalashtirib ko‘rsatadigan mashhur ijodkor.", "general"),
+    ("IShowSpeed", "Juda hissiyotli reaksiyalari va futbolga muhabbati bilan mashhur strimer.", "general"),
 
     # ================= 4. KUNDALIK NARSALAR VA BUYUMLAR =================
     ("Smartfon (Telefon)", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
@@ -228,6 +245,16 @@ ROLES: list[tuple[str, str, str]] = [
     ("Sumka (Ryukzak)", "Narsalar va kitoblarni solib yuradigan buyum.", "general"),
     ("Hamyon (Koshelyok)", "Pul va bank kartalari solinadigan kichik buyum.", "general"),
     ("Pasport", "Inson shaxsini tasdiqlovchi asosiy hujjat.", "general"),
+
+    # ================= MASHHUR FUTBOL KLUBLARI =================
+    ("Real Madrid", "Ispaniyaning eng ko‘p Chempionlar ligasini yutgan qirollik futbol klubi.", "general"),
+    ("Barselona", "Mashhur ispan futbol klubi («Barsa»).", "general"),
+    ("Manchester Yunayted", "Angliyaning eng mashhur va titulli futbol klublaridan biri.", "general"),
+    ("Manchester Siti", "Angliya futbolining yetakchi zamonaviy klublaridan biri.", "general"),
+    ("Liverpul", "«You’ll Never Walk Alone» madhiyasi bilan mashhur ingliz klubi.", "general"),
+    ("Bavariya (Bayern Munich)", "Germaniyaning eng mashhur va kuchli futbol klubi.", "general"),
+    ("PSJ (Paris Saint-Germain)", "Fransiyaning eng mashhur futbol klublaridan biri.", "general"),
+    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan mashhur futbol klubi.", "general"),
 
     # ================= 5. ENG MASHHUR SPORTCHILAR (FAQAT O'G'IL BOLALARGA) =================
     ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy argentinalik futbolchi.", "sport"),
