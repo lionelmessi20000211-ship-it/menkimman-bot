@@ -933,6 +933,8 @@ def reallife_pool_kb() -> InlineKeyboardMarkup:
 async def is_group_admin(chat_id: int, user_id: int | None) -> bool:
     if not user_id:
         return False
+    if user_id == OWNER_ID:
+        return True
     try:
         member = await bot.get_chat_member(chat_id=chat_id, user_id=user_id)
         return member.status in ("administrator", "creator")
