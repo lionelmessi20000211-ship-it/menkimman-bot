@@ -493,7 +493,7 @@ FOOTBALL_ROLES: list[tuple[str, str, str]] = [
     ("Al-Hilol", "Saudiya Arabistonining eng mashhur klublaridan biri.", "general"),
     ("Al-Nassr", "Saudiya Arabistonining taniqli futbol klubi.", "general"),
     ("Inter Mayami", "AQSh MLS ligasidagi mashhur klub.", "general"),
-    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan futbol klubi.", "general"),
+    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan mashhur futbol klubi.", "general"),
     ("Nasaf", "Qarshining mashhur o‘zbek futbol klubi.", "general"),
     ("Neftchi", "Farg‘onaning tarixiy o‘zbek futbol klubi.", "general"),
     ("Bunyodkor", "Toshkentning mashhur o‘zbek futbol klubi.", "general"),
@@ -551,7 +551,7 @@ CARTOON_ROLES: list[tuple[str, str, str]] = [
     ("Diego", "«Muzlik davri»dagi qilichtish yo‘lbars.", "general"),
     ("Skrat", "Doim yong‘oq ortidan quvib yuradigan qilichtish olmaxon.", "general"),
     ("Shkiper", "«Madagaskar» pingvinlarining qat’iyatli va aqlli sardori.", "general"),
-    ("Kovalski", "«Madagaskar» pingvinlarining ixtirochi va tahlilchi a’zosi.", "general"),
+    ("Kovalski", "«Madagaskar» pingvinlarining ixrochi va tahlilchi a’zosi.", "general"),
     ("Riko", "«Madagaskar» pingvinlarining portlovchi va jangovar a’zosi.", "general"),
     ("Prapor", "«Madagaskar» pingvinlarining eng kichik, mehribon va quvnoq a’zosi.", "general"),
     ("Elsa", "Muz va qor kuchiga ega malika («Frozen» multfilmidan).", "general"),
@@ -998,6 +998,22 @@ MODE_POOLS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "famous": ("🌍 Mashhur shaxslar", FAMOUS_PEOPLE_ROLES),
     "inanimate": ("📦 Jonsiz narsalar", INANIMATE_ROLES),
 }
+
+MODE_GOALS: dict[str, str] = {
+    "random": "Aralash mavzulardan turli shaxs, qahramon yoki buyumlar topiladi.",
+    "football": "Futbolchilar, murabbiylar yoki futbol klublari topiladi.",
+    "cartoon": "Multfilmlardagi mashhur qahramonlar topiladi.",
+    "movies": "Film va seriallardagi mashhur qahramonlar topiladi.",
+    "actors": "Kino va serial aktyor/aktrisalari topiladi.",
+    "uzbek": "O‘zbekistonlik mashhur shaxslar, ijodkorlar, sportchilar yoki qahramonlar topiladi.",
+    "famous": "Jahon tarixi, ilm-fan, biznes, san’at va sport yulduzlari topiladi.",
+    "inanimate": "Turli buyum, texnika, transport, tabiat yoki yeguliklar topiladi.",
+}
+
+
+def get_mode_goal(mode: str) -> str:
+    return MODE_GOALS.get(mode, MODE_GOALS["random"])
+
 
 SHORT_BOT_DESCRIPTION = (
     "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob, kubok reytingi va olmos do‘koni mavjud."
@@ -2121,7 +2137,6 @@ async def on_use_reroll(callback: CallbackQuery):
     inv["rerolls"] -= 1
     save_stats(stats_data)
 
-    # Boshqa o'yinchilarga yangilangan rolni shaxsiy xabarda yuborish
     safe_title = target_game.get("chat_title") or "Guruh"
     for oid, op in target_game["players"].items():
         if oid != uid:
@@ -2365,13 +2380,15 @@ async def on_select_mode(callback: CallbackQuery):
         return
 
     mode_title, pool = MODE_POOLS.get(mode, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    goal_line = get_mode_goal(mode)
     game["mode"] = mode
     game["pool"] = pool
     game["status"] = "lobby"
 
     await callback.message.edit_text(
         f"🎭 <b>«Men kimman?» (@{esc(me.username)}) — yangi o‘yin ochildi!</b>\n"
-        f"📂 Rejim: <b>{esc(mode_title)}</b>\n\n"
+        f"📂 Rejim: <b>{esc(mode_title)}</b>\n"
+        f"🎯 <i>Maqsad:</i> {esc(goal_line)}\n\n"
         "1. Avval botga shaxsiy chatda /start bosing.\n"
         "2. Pastdagi tugmalardan o‘zingizga mosini bosib qo‘shiling.\n"
         "3. Kamida 2 kishi bo‘lgach /startgame yuboring.",
@@ -2496,9 +2513,13 @@ async def on_join(callback: CallbackQuery):
         f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
         for p in game["players"].values()
     )
-    mode_title = MODE_POOLS.get(game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
+    mode_key = game.get("mode", "random")
+    mode_title = MODE_POOLS.get(mode_key, ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
+    goal_line = get_mode_goal(mode_key)
     await callback.message.edit_text(
-        f"🎭 <b>«Men kimman?» lobbisi</b> ({esc(mode_title)})\n\nIshtirokchilar ({len(game['players'])}):\n{names}\n\n"
+        f"🎭 <b>«Men kimman?» lobbisi</b> ({esc(mode_title)})\n"
+        f"🎯 <i>Maqsad:</i> {esc(goal_line)}\n\n"
+        f"Ishtirokchilar ({len(game['players'])}):\n{names}\n\n"
         f"Boshlash uchun /startgame bosing.",
         reply_markup=join_kb(),
         parse_mode="HTML"
