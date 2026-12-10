@@ -3,6 +3,7 @@ import html
 import json
 import os
 import random
+import time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import (
@@ -17,7 +18,14 @@ BOT_TOKEN = "9172408177:AAFo5P6r0BySbH71ziWUh4-tL1GSL4o_xYw"
 CHANNEL_URL = "https://t.me/+BVCBcxFCg8MxZGEy"
 GROUP_URL = "https://t.me/menkimmanofficial"
 
-# Faqat sizga ko'rinadigan statistika uchun o'z Telegram ID ingizni yozing
+# A'zolikni tekshirish uchun asosiy kanal va guruh
+BONUS_CHANNEL_CHAT = "@menkimman1oyini"
+BONUS_GROUP_CHAT = "@menkimmanofficial"
+SUB_BONUS_DIAMONDS = 100
+DAILY_BONUS_DIAMONDS = 10
+DAILY_COOLDOWN_SEC = 24 * 3600
+
+# Faqat sizga ko'rinadigan statistika va cheksiz admin huquqi uchun Telegram ID ingiz
 OWNER_ID = 7035865163
 
 STATS_FILE = "stats.json"
@@ -26,6 +34,18 @@ STATS_FILE = "stats.json"
 TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
 VOTE_TIMEOUT = 20   # Guruhda ovoz berish vaqti
 MAX_MISSED_TURNS = 3
+
+# Do'kon narxlari (Olmos - 💎)
+HINT_COST = 30
+REROLL_COST = 40
+DOUBLE_COST = 50
+
+TITLES_CATALOG: list[tuple[str, str, int]] = [
+    ("title_experienced", "🥉 Tajribali o‘yinchi", 100),
+    ("title_detective", "🥈 Master Detektiv", 300),
+    ("title_legend", "🥇 Afsona (Legend)", 700),
+    ("title_vip", "👑 VIP Qirol / Qirolicha", 1500),
+]
 
 # 3. Asosiy o'yin bazasi (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
 ROLES: list[tuple[str, str, str]] = [
@@ -280,7 +300,6 @@ ROLES: list[tuple[str, str, str]] = [
 
 # ================= FUTBOL OLAMI (226 TA ROL) =================
 FOOTBALL_ROLES: list[tuple[str, str, str]] = [
-    # --- Futbolchilar (158 ta) ---
     ("Lionel Messi", "8 karra «Oltin to‘p» sohibi, jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
     ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
     ("Neymar", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
@@ -439,8 +458,6 @@ FOOTBALL_ROLES: list[tuple[str, str, str]] = [
     ("Karim / Olivier Jiru", "Fransiyalik tajribali hujumchi.", "sport"),
     ("Hugo Lloris", "Fransiyalik sobiq sardor va darvozabon.", "sport"),
     ("Kasemiro", "Braziliyalik tajribali tayanch yarimhimoyachi.", "sport"),
-
-    # --- Klublar (39 ta) ---
     ("Real Madrid", "Ispaniyaning eng ko‘p Chempionlar ligasini yutgan qirollik klubi.", "general"),
     ("Barselona", "Mashhur ispan futbol klubi («Barsa»).", "general"),
     ("Atletiko Madrid", "Madridning jangovar ispan klubi.", "general"),
@@ -480,8 +497,6 @@ FOOTBALL_ROLES: list[tuple[str, str, str]] = [
     ("Nasaf", "Qarshining mashhur o‘zbek futbol klubi.", "general"),
     ("Neftchi", "Farg‘onaning tarixiy o‘zbek futbol klubi.", "general"),
     ("Bunyodkor", "Toshkentning mashhur o‘zbek futbol klubi.", "general"),
-
-    # --- Murabbiylar (29 ta) ---
     ("Pep Gvardiola", "Taktik yangiliklari va ko‘p sovrinlari bilan mashhur ispaniyalik murabbiy.", "sport"),
     ("Karlo Anchelotti", "Chempionlar ligasini eng ko‘p yutgan afsonaviy murabbiylardan biri.", "sport"),
     ("Joze Mourinyo", "«Special One» lakabli mashhur portugaliyalik murabbiy.", "sport"),
@@ -709,16 +724,283 @@ ACTOR_ROLES: list[tuple[str, str, str]] = [
     ("Rayn Reynolds", "Mashhur kanadalik-amerikalik kino aktyori.", "general"),
 ]
 
+# ================= YANGI BO'LIM 1: O'ZBEKISTON OLAMI (79 TA ROL) =================
+UZBEK_ROLES: list[tuple[str, str, str]] = [
+    ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
+    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Murod Rajabov", "O‘zbekiston xalq artisti, mashhur kino va teatr aktyori.", "general"),
+    ("Javohir Zokirov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Bobur Yo‘ldoshev", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
+    ("Farrux Soipov", "Mashhur o‘zbek kino aktyori.", "general"),
+    ("Dilnoza Kubayeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Yulduz Rajabova", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Ra’no Shodiyeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
+    ("Saida Rametova", "O‘zbekiston xalq artisti, mashhur aktrisa.", "general"),
+    ("Matyoqub Matchonov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Muhammadiso Abdulhairov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
+    ("Shukurullo Isroilov", "Mashhur o‘zbek qiziqchisi va aktyori.", "general"),
+    ("Tolib Mo‘minov", "Mashhur o‘zbek aktyori va boshlovchisi.", "general"),
+    ("Zarina Nizomiddinova", "Mashhur o‘zbek kino aktrisasi.", "general"),
+    ("Hojiboy Tojiboyev", "Afsonaviy o‘zbek so‘z ustasi va qiziqchisi.", "general"),
+    ("Avaz Oxun", "Mashhur o‘zbek qiziqchisi va so‘z ustasi.", "general"),
+    ("Ma’ruf (Million jamoasi)", "«Million» jamoasining taniqli qiziqchi va aktyori.", "general"),
+    ("Sherali Jo‘rayev", "Afsonaviy o‘zbek hofizi va qo‘shiqchisi («Karvon», «O‘zbegim»).", "general"),
+    ("Yulduz Usmonova", "O‘zbekiston xalq artisti, eng mashhur estrada qo‘shiqchilaridan biri.", "general"),
+    ("Ozodbek Nazarbekov", "Mashhur o‘zbek qo‘shiqchisi va san’at arbobi.", "general"),
+    ("Shohruhxon", "Mashhur o‘zbek estrada qo‘shiqchisi va aktyori.", "general"),
+    ("Ulug‘bek Rahmatullayev", "Ko‘plab xit qo‘shiqlar ijrochisi bo‘lgan mashhur xonanda.", "general"),
+    ("Rayhon", "Mashhur o‘zbek estrada xonandasi.", "general"),
+    ("Munisa Rizayeva", "Mashhur o‘zbek estrada qo‘shiqchisi.", "general"),
+    ("Botir Qodirov", "Ta’sirli qo‘shiqlari bilan tanilgan o‘zbek xonandasi.", "general"),
+    ("Hamdam Sobirov", "Zamonaviy o‘zbek xit qo‘shiqlarining mashhur ijrochisi.", "general"),
+    ("Jaloliddin Ahmadaliyev", "Xalq orasida juda mashhur bo‘lgan o‘zbek qo‘shiqchisi.", "general"),
+    ("Konsta", "Mashhur o‘zbek rep ijrochisi.", "general"),
+    ("Shoxrux (Repper)", "O‘zbek rep olamining eng taniqli ijrochilaridan biri.", "general"),
+    ("Sevara Nazarkhan", "Jahon sahnalarida ham tanilgan o‘zbek xonandasi.", "general"),
+    ("Lola Yo‘ldosheva", "Mashhur o‘zbek xonandasi va aktrisasi.", "general"),
+    ("Jahongir Poziljonov", "«Bojalar» guruhi asoschisi, xonanda va aktyor.", "general"),
+    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
+    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
+    ("Jaloliddin Masharipov", "O‘zbekistonlik texnik futbolchi.", "sport"),
+    ("Abbosbek Fayzullayev", "O‘zbekistonlik iqtidorli futbolchi.", "sport"),
+    ("Odil Ahmedov", "O‘zbek futbolining eng taniqli yarimhimoyachilaridan biri.", "sport"),
+    ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
+    ("Hasanboy Do‘smatov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
+    ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
+    ("Javohir Sindarov", "Mashhur o‘zbek shaxmat grossmeysteri.", "sport"),
+    ("Oksana Chusovitina", "Sakkizta Olimpiadada qatnashgan afsonaviy gimnastikachi.", "sport"),
+    ("Diyora Keldiyorova", "Olimpiya chempioni bo‘lgan o‘zbekistonlik dzyudochi.", "sport"),
+    ("Mittivine (Ulug‘bek Shokirov)", "Mashhur o‘zbek videoblogeri va ijodkori.", "general"),
+    ("Liil Xurramov", "Mashhur o‘zbek blogeri va ijodkori.", "general"),
+    ("Temur Alixonov", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
+    ("Shahlo Ahmedova", "Mashhur o‘zbek xonandasi, aktrisasi va blogeri.", "general"),
+    ("Azimchik", "Taniqli o‘zbek videoblogeri va ijodkori.", "general"),
+    ("Komol Qahhorov", "Mashhur o‘zbek blogeri va ijodkori.", "general"),
+    ("Dili.me", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
+    ("Mirshakar Fayzulloyev", "Taniqli o‘zbek ijodkori va boshlovchisi.", "general"),
+    ("Davron Kabulov", "Mashhur o‘zbek teleboshlovchisi, prodyuser va shoumen.", "general"),
+    ("Sitora Farmonova", "Mashhur o‘zbek aktrisasi va boshlovchisi.", "general"),
+    ("Bobur Mansurov", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
+    ("Alisher Navoiy", "Buyuk o‘zbek shoiri va mutafakkiri.", "general"),
+    ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
+    ("Abdulla Qodiriy", "O‘zbek romanchiligiga asos solgan buyuk yozuvchi.", "general"),
+    ("Cho‘lpon", "Mashhur o‘zbek shoiri, yozuvchisi va dramaturgi.", "general"),
+    ("G‘afur G‘ulom", "Xalqchil asarlari bilan mashhur o‘zbek shoiri va yozuvchisi.", "general"),
+    ("Oybek", "«Qutlug‘ qon» va «Navoiy» romanlari muallifi, yozuvchi.", "general"),
+    ("Abdulla Qahhor", "O‘zbek hikoyanavisligining yirik ustasi, yozuvchi.", "general"),
+    ("Zulfiya", "Mashhur o‘zbek shoirasi.", "general"),
+    ("Said Ahmad", "Mashhur o‘zbek yozuvchisi va hajviyot ustasi.", "general"),
+    ("Erkin Vohidov", "O‘zbekiston Qahramoni, mashhur shoir.", "general"),
+    ("Abdulla Oripov", "O‘zbekiston Qahramoni, O‘zbekiston xalq shoiri.", "general"),
+    ("O‘tkir Hoshimov", "«Dunyoning ishlari» asari bilan mashhur o‘zbek yozuvchisi.", "general"),
+    ("Muhammad Yusuf", "Xalq dilidagi misralari bilan tanilgan sevimli o‘zbek shoiri.", "general"),
+    ("Xudoyberdi To‘xtaboyev", "Mashhur o‘zbek bolalar yozuvchisi.", "general"),
+    ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
+    ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
+    ("Mirzo Ulug‘bek", "Buyuk astronom va olim.", "general"),
+    ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
+    ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
+    ("Abu Rayhon Beruniy", "Buyuk qomusiy olim va mutafakkir.", "general"),
+    ("Imom al-Buxoriy", "Buyuk muhaddis olim.", "general"),
+    ("Ahmad al-Farg‘oniy", "Buyuk astronom olim.", "general"),
+    ("Imom at-Termiziy", "Buyuk muhaddis olim.", "general"),
+    ("To‘maris", "Massagetlarning jasur malikasi.", "general"),
+    ("Shiroq", "Vatan uchun jonini fido qilgan afsonaviy cho‘pon qahramon.", "general"),
+    ("Spitamen", "Qadimgi xalq qahramoni va sarkardasi.", "general"),
+    ("Alpomish", "O‘zbek xalq og‘zaki ijodidagi afsonaviy alp qahramon.", "general"),
+    ("Bibixonim", "Samarqanddagi ulkan tarixiy obida bilan bog‘liq mashhur siymo.", "general"),
+    ("Nodirabegim", "Mashhur o‘zbek shoira va davlat arbobi.", "general"),
+    ("Shum bola (Qoravoy)", "Sho‘x va sarguzashtsevar o‘zbek qahramoni.", "general"),
+    ("Hoshimjon («Sariq devni minib»)", "«Sariq devni minib» asaridagi mashhur qahramon.", "general"),
+]
+
+# ================= YANGI BO'LIM 2: MASHHUR SHAXSLAR (54 TA ROL) =================
+FAMOUS_PEOPLE_ROLES: list[tuple[str, str, str]] = [
+    ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
+    ("Chingizxon", "Mo‘g‘ul imperiyasi asoschisi.", "general"),
+    ("Aleksandr Makedonskiy (Iskandar Zulqarnayn)", "Dunyoning katta qismini zabt etgan mashhur yunon sarkardasi.", "general"),
+    ("Yuliy Sezar", "Qadimgi Rimning eng mashhur sarkardasi va hukmdori.", "general"),
+    ("Napoleon Bonapart", "Mashhur fransuz imperatori va sarkardasi.", "general"),
+    ("Kleopatra", "Qadimgi Misrning mashhur malikasi.", "general"),
+    ("Avraam Linkoln", "AQShda qullikni bekor qilgan mashhur prezident.", "general"),
+    ("Jorj Vashington", "AQShning birinchi prezidenti.", "general"),
+    ("Mahatma Gandi", "Hindiston mustaqilligi uchun tinch yo‘l bilan kurashgan yetakchi.", "general"),
+    ("Kristofor Kolumb", "Amerikani kashf etgan mashhur dengiz sayyohi.", "general"),
+    ("Yuriy Gagarin", "Koinotga uchgan birinchi inson.", "general"),
+    ("Nil Armstrong", "Oyga qadam qo‘ygan birinchi inson.", "general"),
+    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni.", "general"),
+    ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
+    ("Ivan Vasilyevich (Ivan IV Grozniy)", "Mashhur tarixiy hukmdor va kino obrazi.", "general"),
+    ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
+    ("Albert Eynshteyn", "Nisbiylik nazariyasini yaratgan mashhur fizik olim.", "general"),
+    ("Isaak Nyuton", "Butun olam tortishish qonunini ochgan buyuk olim.", "general"),
+    ("Nikola Tesla", "Elektr va radio sohasidagi mashhur ixtirochi.", "general"),
+    ("Tomas Edison", "Elektr lampochkasi va ko‘plab ixtirolar muallifi.", "general"),
+    ("Leonardo da Vinchi", "«Mona Liza»ni chizgan buyuk rassom va ixtirochi.", "general"),
+    ("Arximed", "«Evrika!» deya mashhur bo‘lgan qadimgi yunon olimi.", "general"),
+    ("Galileo Galiley", "Mashhur italyan astronomi va fizigi.", "general"),
+    ("Mariya Kyuri", "Ikki karra Nobel mukofoti sohibi bo‘lgan mashhur olima.", "general"),
+    ("Stiven Xoking", "Qora tuynuklar va koinot sirlarini o‘rgangan mashhur fizik.", "general"),
+    ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
+    ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
+    ("Mirzo Ulug‘bek", "Buyuk astronom va matematik olim.", "general"),
+    ("Uilyam Shekspir", "«Romeo va Julyetta», «Gamlet» asarlari muallifi, buyuk dramaturg.", "general"),
+    ("Volfgang Amadey Motsart", "Buyuk avstriyalik bastakor.", "general"),
+    ("Lyudvig van Betxoven", "Mashhur nemis bastakori.", "general"),
+    ("Konfutsiy", "Qadimgi Xitoyning mashhur faylasufi va mutafakkiri.", "general"),
+    ("Aristotel", "Buyuk yunon faylasufi, Iskandar Zulqarnaynning ustozi.", "general"),
+    ("Aleksandr Pushkin", "Mashhur rus shoiri va yozuvchisi.", "general"),
+    ("Lev Tolstoy", "«Urush va tinchlik», «Anna Karenina» romanlari muallifi.", "general"),
+    ("Fyodor Dostoyevskiy", "«Jinoyat va jazo» muallifi, mashhur yozuvchi.", "general"),
+    ("Alisher Navoiy", "Buyuk shoir va mutafakkir.", "general"),
+    ("Alfred Nobel", "Dinamit ixtirochisi va Nobel mukofoti asoschisi.", "general"),
+    ("Ilon Mask", "Tesla, SpaceX va X rahbari, mashhur milliarder.", "general"),
+    ("Stiv Jobs", "Apple va iPhone yaratuvchisi.", "general"),
+    ("Bill Geyts", "Microsoft asoschisi.", "general"),
+    ("Mark Tsukerberg", "Facebook va Meta rahbari.", "general"),
+    ("Pavel Durov", "Telegram messenjeri asoschisi.", "general"),
+    ("Jeff Bezos", "Amazon asoschisi.", "general"),
+    ("Maykl Jekson", "«Pop qiroli» deb tanilgan afsonaviy qo‘shiqchi.", "general"),
+    ("Teylor Svift", "Zamonaviy dunyoning eng mashhur pop qo‘shiqchilaridan biri.", "general"),
+    ("Shakira", "Mashhur kolumbiyalik qo‘shiqchi.", "general"),
+    ("Eminem", "Dunyoning eng mashhur reperi.", "general"),
+    ("Jastin Biber", "Mashhur kanadalik pop qo‘shiqchi.", "general"),
+    ("Billi Aylish (Billie Eilish)", "Zamonaviy mashhur yosh qo‘shiqchi.", "general"),
+    ("MrBeast", "Ulkan budjetli chaqiruv videolari bilan mashhur youtuber.", "general"),
+    ("Khaby Lame", "Kulgili mimikasi bilan mashhur ijodkor.", "general"),
+    ("IShowSpeed", "Hissiyotli reaksiyalari bilan mashhur strimer.", "general"),
+    ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
+    ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
+]
+
+# ================= YANGI BO'LIM 3: JONSIZ NARSALAR (75 TA ROL) =================
+INANIMATE_ROLES: list[tuple[str, str, str]] = [
+    ("Smartfon", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
+    ("Noutbuk", "Olib yurishga qulay shaxsiy kompyuter.", "general"),
+    ("Televizor", "Kino, futbol va ko‘rsatuvlar ko‘riladigan ekranli qurilma.", "general"),
+    ("Muzlatkich", "Oziq-ovqatlarni sovuq holda saqlaydigan oshxona texnikasi.", "general"),
+    ("Kir yuvish mashinasi", "Kiyimlarni avtomatik yuvib beradigan maishiy texnika.", "general"),
+    ("Konditsioner", "Xona havosini sovitadigan yoki isitadigan qurilma.", "general"),
+    ("Changyutkich", "Uydagi chang va kirlarni tortib tozalaydigan qurilma.", "general"),
+    ("Quloqchin (Naushnik)", "Musiqa eshitish uchun quloqqa taqiladigan qurilma.", "general"),
+    ("Fotoapparat", "Rasmga oladigan qurilma.", "general"),
+    ("Soat (Qo‘l soati)", "Vaqtni ko‘rsatadigan, bilakka taqiladigan buyum.", "general"),
+    ("Powerbank", "Telefonga quvvat beradigan ko‘chma batareya.", "general"),
+    ("Mikroto‘lqinli pech", "Ovqatni tez isitadigan oshxona qurilmasi.", "general"),
+    ("Avtomobil (Mashina)", "To‘rt g‘ildirakli eng keng tarqalgan transport vositasi.", "general"),
+    ("Samolyot", "Osmonda uchadigan tezkor yo‘lovchi transporti.", "general"),
+    ("Poyezd", "Temir yo‘lda yuradigan uzun transport.", "general"),
+    ("Velosiped", "Ikki g‘ildirakli, pedal bosib haydaladigan transport.", "general"),
+    ("Mototsikl", "Ikki g‘ildirakli motorli transport vositasi.", "general"),
+    ("Kema", "Dengiz va okeanlarda suzadigan ulkan transport.", "general"),
+    ("Vertolyot", "Parreklari yordamida uchadigan havo transporti.", "general"),
+    ("Metro", "Yer ostida harakatlanadigan tezkor shahar poyezdi.", "general"),
+    ("Avtobus", "Jamoat transporti sifatida yuradigan katta mashina.", "general"),
+    ("Raketa", "Koinotga uchadigan apparat.", "general"),
+    ("Kitob", "O‘qish va bilim olish uchun sahifalardan iborat buyum.", "general"),
+    ("Ruchka", "Qog‘ozga yozish uchun ishlatiladigan buyum.", "general"),
+    ("Kalit", "Eshik va qulflarni ochadigan metall buyum.", "general"),
+    ("Ko‘zgu (Oyna)", "O‘z aksingizni ko‘rsatadigan shisha buyum.", "general"),
+    ("Soyabon", "Yomg‘ir va qordan saqlaydigan ochilib-yopiladigan buyum.", "general"),
+    ("Yostiq", "Uxlaganda bosh ostiga qo‘yiladigan yumshoq buyum.", "general"),
+    ("Ko‘rpa", "Uxlaganda ustiga yopiladigan issiq buyum.", "general"),
+    ("Stul", "O‘tirish uchun mo‘ljallangan mebel.", "general"),
+    ("Stol", "Ustiga narsa qo‘yish yoki ishlash uchun mebel.", "general"),
+    ("Choynak", "Choy damlanadigan yoki suv qaynatiladigan idish.", "general"),
+    ("Piyola", "Choy va ichimlik ichiladigan idish.", "general"),
+    ("Qoshiq", "Suyuq ovqat va shirinlik yeyish uchun anjom.", "general"),
+    ("Pichoq", "Kesish uchun ishlatiladigan tig‘li anjom.", "general"),
+    ("Qaychi", "Qog‘oz yoki mato kesadigan ikki tig‘li asbob.", "general"),
+    ("Tarozi", "Og‘irlikni o‘lchaydigan asbob.", "general"),
+    ("Lampochka", "Xonani yoritadigan elektr manbai.", "general"),
+    ("Gitara", "Torli mashhur musiqa asbobi.", "general"),
+    ("Pianino", "Oq va qora klavishli musiqa asbobi.", "general"),
+    ("Doira", "Milliy zarbli musiqa asbobi.", "general"),
+    ("Dutor", "Ikki torli milliy musiqa asbobi.", "general"),
+    ("Skripka", "Kamonda chalinadigan torli musiqa asbobi.", "general"),
+    ("Futbol to‘pi", "Oyoq bilan tepib o‘ynaladigan dumaloq sport to‘pi.", "general"),
+    ("Shaxmat taxtasi", "64 katakli aql o‘yini taxtasi.", "general"),
+    ("Raketka", "Tennis yoki stol tennisi o‘ynaladigan anjom.", "general"),
+    ("Gantel", "Mushaklarni mashq qildirish uchun sport anjomi.", "general"),
+    ("Quyosh", "Quyosh sistemasining markazidagi issiq va yorug‘ yulduz.", "general"),
+    ("Oy", "Yerning tabiiy yo‘ldoshi.", "general"),
+    ("Yulduz", "Kechasi osmonda miltillab ko‘rinadigan osmon jismi.", "general"),
+    ("Bulut", "Osmonda suzib yuradigan suv bug‘lari to‘plami.", "general"),
+    ("Yomg‘ir", "Bulutlardan yog‘adigan tabiiy suv tomchilari.", "general"),
+    ("Qor", "Qishda yog‘adigan oq kristall yog‘in.", "general"),
+    ("Kamalak", "Yomg‘irdan keyin osmonda paydo bo‘ladigan rang-barang yoy.", "general"),
+    ("Tog‘", "Yer yuzasining baland ko‘tarilgan qismi.", "general"),
+    ("Daryo", "Tabiiy oqar suv oqimi.", "general"),
+    ("Okean", "Yer yuzidagi eng ulkan suv havzasi.", "general"),
+    ("Olov", "Issiqlik va yorug‘lik beruvchi yonish hodisasi.", "general"),
+    ("Tosh", "Qattiq tabiiy mineral yoki jins bo‘lagi.", "general"),
+    ("Ko‘zoynak", "Ko‘rish yoki quyoshdan himoyalanish uchun taqiladigan buyum.", "general"),
+    ("Kepka / Shapka", "Boshga kiyiladigan bosh kiyim.", "general"),
+    ("Krossovka", "Sport va kundalik kiyish uchun qulay oyoq kiyim.", "general"),
+    ("Galstuk", "Ko‘ylak yoqasiga taqiladigan rasmiy aksessuar.", "general"),
+    ("Kamar", "Shim yoki kiyim beliga taqiladigan belbog‘.", "general"),
+    ("Sumka / Ryukzak", "Narsalar va kitoblarni solib yuradigan buyum.", "general"),
+    ("Qo‘lqop", "Qo‘lni sovuq yoki himoya uchun kiydiriladigan buyum.", "general"),
+    ("Sharf", "Bo‘yinga o‘raladigan iliq yoki bezak mato.", "general"),
+    ("Non", "Dasturxonning asosiy oziq-ovqat mahsuloti.", "general"),
+    ("Palov (Osh)", "Guruch, go‘sht, sabzi va yog‘dan tayyorlanadigan milliy taom.", "general"),
+    ("Tarvuz", "Yozda pishadigan, ichi qizil va suvli poliz mahsuloti.", "general"),
+    ("Olma", "Kundalik keng iste’mol qilinadigan shirin yoki nordon meva.", "general"),
+    ("Muzqaymoq", "Sovuq holda iste’mol qilinadigan shirin desert.", "general"),
+    ("Choy", "Issiq holda damlab ichiladigan mashhur ichimlik.", "general"),
+    ("Kofe", "Tetiklantiruvchi issiq ichimlik.", "general"),
+    ("Shokolad", "Kakaodan tayyorlanadigan shirinlik.", "general"),
+]
+
+# Har bir rol uchun maxsus sirli maslahatlar (Hint)
+ROLE_HINTS: dict[str, str] = {
+    "Amir Temur": "XIV asrda markazi Samarqand bo‘lgan qudratli saltanat tuzgan buyuk sarkarda.",
+    "Alisher Navoiy": "«Xamsa» asarini yaratgan buyuk o‘zbek shoiri va mutafakkiri.",
+    "Zahiriddin Muhammad Bobur": "«Boburnoma» muallifi va Hindistonda buyuk saltanatga asos solgan shaxs.",
+    "Mirzo Ulug‘bek": "Samarqandda rasadxona qurdirgan astronom va hukmdor.",
+    "Abu Ali ibn Sino": "«Tib qonunlari» asari bilan dunyoga tanilgan buyuk tabib.",
+    "Al-Xorazmiy": "Algebra faniga asos solgan buyuk matematik olim.",
+    "Jaloliddin Manguberdi": "Xorazmshohlar davlatining jasur so‘nggi hukmdori va sarkardasi.",
+    "Sulton Sulaymon": "Usmonli imperiyasining eng uzoq hukmronlik qilgan mashhur sultoni.",
+    "Konfutsiy": "Qadimgi Xitoyning odob-axloq va davlat boshqaruvi haqidagi mashhur faylasufi.",
+    "Aristotel": "Qadimgi yunon faylasufi, Iskandar Zulqarnaynning ustozi.",
+    "Lionel Messi": "Jahon chempionligini qo‘lga kiritgan mashhur argentinalik futbolchi.",
+    "Krishtianu Ronaldu": "Futbol tarixida eng ko‘p rasmiy gol urgan mashhur futbolchi.",
+    "Diyora Keldiyorova": "Olimpiya chempioni bo‘lgan o‘zbekistonlik dzyudochi.",
+    "Shum bola (Qoravoy)": "O‘zbek adabiyoti va kinosidagi sho‘x, topqir sarguzasht qahramoni.",
+    "Hoshimjon («Sariq devni minib»)": "Sehrli telefon topib olgan mashhur o‘zbek qahramoni.",
+    "Smartfon": "Har kuni ko‘pchilik qo‘lida olib yuradigan sensorli aloqa qurilmasi.",
+    "Noutbuk": "Batareya bilan ishlaydigan, olib yurishga qulay shaxsiy kompyuter.",
+    "Palov (Osh)": "Qozonda guruch, sabzi va go‘shtdan tayyorlanadigan eng mashhur milliy taom.",
+    "Soyabon": "Yomg‘ir va quyoshdan saqlash uchun ustga tutiladigan buklanuvchi buyum.",
+}
+
+
+def get_role_hint(role_name: str, role_desc: str, pool_title: str) -> str:
+    if role_name in ROLE_HINTS:
+        return ROLE_HINTS[role_name]
+    first_char = role_name.strip()[:1].upper() if role_name.strip() else "?"
+    letter_cnt = len(role_name.strip())
+    return (
+        f"Bu rol <b>{esc(pool_title)}</b> bo‘limiga tegishli, nomi <b>«{esc(first_char)}»</b> "
+        f"harfi bilan boshlanadi ({letter_cnt} belgi). Ta’rif yo‘nalishi: <i>{esc(role_desc[:75])}...</i>"
+    )
+
+
 MODE_POOLS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "random": ("🎲 Asosiy o‘yin (Random)", ROLES),
     "football": ("⚽ Futbol olami", FOOTBALL_ROLES),
     "cartoon": ("🧸 Multik qahramonlar", CARTOON_ROLES),
     "movies": ("🎬 Kino qahramonlari", MOVIE_CHARACTER_ROLES),
     "actors": ("🌟 Aktyorlar", ACTOR_ROLES),
+    "uzbek": ("🇺🇿 O‘zbekiston olami", UZBEK_ROLES),
+    "famous": ("🌍 Mashhur shaxslar", FAMOUS_PEOPLE_ROLES),
+    "inanimate": ("📦 Jonsiz narsalar", INANIMATE_ROLES),
 }
 
 SHORT_BOT_DESCRIPTION = (
-    "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob va ovoz berish orqali kimligingizni toping."
+    "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob, kubok reytingi va olmos do‘koni mavjud."
 )
 
 bot = Bot(token=BOT_TOKEN)
@@ -726,7 +1008,6 @@ dp = Dispatcher()
 
 games: dict[int, dict] = {}
 pending_guess: dict[int, int] = {}
-# Real hayotda (PM orqali) rol tarqatish uchun foydalanuvchi holatlari
 offline_sessions: dict[int, dict] = {}
 
 
@@ -735,6 +1016,15 @@ def load_stats() -> dict:
         "users": [],
         "groups": [],
         "scores": {},
+        "trophies": {},
+        "diamonds": {},
+        "wins": {},
+        "games_played": {},
+        "inventory": {},
+        "titles": {},
+        "active_title": {},
+        "sub_bonus_claimed": [],
+        "last_daily": {},
         "profiles": {},
         "group_scores": {},
         "legacy_migrated": False,
@@ -747,6 +1037,15 @@ def load_stats() -> dict:
                     "users": list(data.get("users", [])),
                     "groups": list(data.get("groups", [])),
                     "scores": dict(data.get("scores", {})),
+                    "trophies": dict(data.get("trophies", {})),
+                    "diamonds": dict(data.get("diamonds", {})),
+                    "wins": dict(data.get("wins", {})),
+                    "games_played": dict(data.get("games_played", {})),
+                    "inventory": dict(data.get("inventory", {})),
+                    "titles": dict(data.get("titles", {})),
+                    "active_title": dict(data.get("active_title", {})),
+                    "sub_bonus_claimed": list(data.get("sub_bonus_claimed", [])),
+                    "last_daily": dict(data.get("last_daily", {})),
                     "profiles": dict(data.get("profiles", {})),
                     "group_scores": dict(data.get("group_scores", {})),
                     "legacy_migrated": bool(data.get("legacy_migrated", False)),
@@ -780,6 +1079,46 @@ def esc(text: str) -> str:
 
 def mention(uid: int, name: str) -> str:
     return f'<a href="tg://user?id={uid}">{esc(name)}</a>'
+
+
+def get_user_inv(uid_str: str) -> dict:
+    inv = stats_data["inventory"].setdefault(uid_str, {"hints": 0, "rerolls": 0, "double": 0})
+    inv.setdefault("hints", 0)
+    inv.setdefault("rerolls", 0)
+    inv.setdefault("double", 0)
+    return inv
+
+
+def get_active_title_label(uid_str: str) -> str:
+    active_key = stats_data["active_title"].get(uid_str)
+    for key, label, _ in TITLES_CATALOG:
+        if key == active_key:
+            return label
+    return "Yangi o‘yinchi"
+
+
+def add_diamonds(uid: int, amount: int):
+    if amount == 0:
+        return
+    uid_str = str(uid)
+    cur = stats_data["diamonds"].get(uid_str, 0)
+    stats_data["diamonds"][uid_str] = max(0, cur + amount)
+    save_stats(stats_data)
+
+
+def add_trophies(uid: int, delta: int):
+    uid_str = str(uid)
+    cur = stats_data["trophies"].get(uid_str, 0)
+    stats_data["trophies"][uid_str] = max(0, cur + delta)
+    save_stats(stats_data)
+
+
+def record_game_participation(uid: int, won: bool = False):
+    uid_str = str(uid)
+    stats_data["games_played"][uid_str] = stats_data["games_played"].get(uid_str, 0) + 1
+    if won:
+        stats_data["wins"][uid_str] = stats_data["wins"].get(uid_str, 0) + 1
+    save_stats(stats_data)
 
 
 def upsert_profile(user_id: int | None, full_name: str | None = None, username: str | None = None):
@@ -880,26 +1219,67 @@ GUIDE_TEXT = (
     "4. Kimligingizni (yoki qanday narsa ekaningizni) topganingizda, navbatingiz kelganda <b>«💡 Javobni topdim»</b> tugmasini bosing va shu yerga javobni yozing. Guruh <b>🏆 Topdi / ❌ Topmadi</b> deb ovoz beradi!\n"
     f"5. Ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagan o‘yinchi <b>o‘yindan chiqariladi</b> va yutqazgan hisoblanadi.\n"
     "6. <b>Oxirgi 1 kishi</b> topolmay qolganda o‘yin tugaydi va o‘sha o‘yinchi <b>yutqazgan</b> deb e’lon qilinadi.\n\n"
+    "🏆 <b>Kuboklar va 💎 Olmos do‘koni:</b>\n"
+    "• Asosiy reyting (/top) <b>🏆 Kuboklar</b> bo‘yicha aniqlanadi.\n"
+    "• G‘alabalar, kunlik bonus va <b>@menkimman1oyini</b> / <b>@menkimmanofficial</b> a’zoligi uchun <b>💎 Olmos</b> beriladi.\n"
+    "• Do‘kon (/shop): <b>💡 Maslahat</b>, <b>🔄 Rolni almashtirish</b>, <b>⚡ 2x Mukofot</b> va <b>Unvonlar</b>.\n\n"
     "⚙️ <b>Guruhda o‘ynash tartibi:</b>\n"
     "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
     "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
     "• Rejimni tanlang, O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
     "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring.\n"
-    "• Statistika: /groupstat (guruh reytingi) va /perstat (shaxsiy balingiz)."
+    "• Statistika va iqtisodiyot: /groupstat, /perstat, /profil, /shop, /bonus, /top."
 )
 
 START_TEXT = (
-    "🆕 <b>Yangilik:</b> Yaqinda botga <b>Bunker</b> o‘yini ham qo‘shiladi!\n"
-    "📢 Yangiliklar va o‘yindagi xatoliklar bo‘yicha murojaat uchun kanalimizga qo‘shiling.\n"
-    "👥 Umumiy hamma bilan o‘ynash uchun rasmiy guruhimiz: @menkimmanofficial\n\n"
-    + GUIDE_TEXT
+    "🎭 <b>«Men Kimman?» o‘yiniga xush kelibsiz!</b>\n\n"
+    "Guruhda do‘stlaringiz bilan savol-javob qilib o‘z kimligingizni toping, <b>🏆 Kubok</b> va <b>💎 Olmos</b> yig‘ing!\n\n"
+    "🆕 <b>Yangiliklar:</b>\n"
+    "• 🇺🇿 <b>O‘zbekiston olami</b>, 🌍 <b>Mashhur shaxslar</b> va 📦 <b>Jonsiz narsalar</b> bo‘limlari\n"
+    "• 🏆 Kuboklar reytingi + /perstat saqlandi, 💎 Olmoslar do‘kon va bonuslar uchun\n"
+    "• 🛒 <b>Do‘kon:</b> 💡 Sirli maslahat, 🔄 Rolni almashtirish, ⚡ 2x mukofot va Unvonlar\n\n"
+    "📢 Yangiliklar va murojaat: @menkimman1oyini | 👥 Guruh: @menkimmanofficial\n"
+    "📖 Qoidalar uchun /help buyrug‘ini bosing."
 )
 
 
 def start_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL)],
-        [InlineKeyboardButton(text="📢 Kanal (yangiliklar & xatoliklar)", url=CHANNEL_URL)],
+        [
+            InlineKeyboardButton(text="💎 Profil va Balans", callback_data="menu:profil"),
+            InlineKeyboardButton(text="🛒 Olmos Do‘koni", callback_data="menu:shop"),
+        ],
+        [
+            InlineKeyboardButton(text="🎁 Bepul Olmos", callback_data="menu:bonus"),
+            InlineKeyboardButton(text="🏆 Reyting (TOP-10)", callback_data="menu:top"),
+        ],
+        [
+            InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL),
+            InlineKeyboardButton(text="📢 Kanal", url=CHANNEL_URL),
+        ],
+    ])
+
+
+def shop_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"💡 Sirli Maslahat ({HINT_COST} 💎)", callback_data="buy:hint")],
+        [InlineKeyboardButton(text=f"🔄 Rolni almashtirish ({REROLL_COST} 💎)", callback_data="buy:reroll")],
+        [InlineKeyboardButton(text=f"⚡ 2x Mukofot ({DOUBLE_COST} 💎)", callback_data="buy:double")],
+        [InlineKeyboardButton(text="🥉 Tajribali o‘yinchi (100 💎)", callback_data="buy:title_experienced")],
+        [InlineKeyboardButton(text="🥈 Master Detektiv (300 💎)", callback_data="buy:title_detective")],
+        [InlineKeyboardButton(text="🥇 Afsona (700 💎)", callback_data="buy:title_legend")],
+        [InlineKeyboardButton(text="👑 VIP Qirol / Qirolicha (1500 💎)", callback_data="buy:title_vip")],
+        [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")],
+    ])
+
+
+def bonus_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📢 Kanalga o‘tish", url="https://t.me/menkimman1oyini")],
+        [InlineKeyboardButton(text="👥 Guruhga o‘tish", url=GROUP_URL)],
+        [InlineKeyboardButton(text=f"✅ A’zolikni tekshirish (+{SUB_BONUS_DIAMONDS} 💎)", callback_data="bonus:check_sub")],
+        [InlineKeyboardButton(text=f"📅 Kunlik bonus (+{DAILY_BONUS_DIAMONDS} 💎)", callback_data="bonus:daily")],
+        [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")],
     ])
 
 
@@ -912,20 +1292,40 @@ def continue_kb() -> InlineKeyboardMarkup:
 def mode_select_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="select_mode:random")],
-        [InlineKeyboardButton(text="⚽ Futbol olami", callback_data="select_mode:football")],
-        [InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="select_mode:cartoon")],
-        [InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="select_mode:movies")],
-        [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="select_mode:actors")],
-        [InlineKeyboardButton(text="🤝 Real hayotda o‘ynash", callback_data="select_mode:reallife")],
+        [
+            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data="select_mode:uzbek"),
+            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data="select_mode:famous"),
+        ],
+        [
+            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data="select_mode:inanimate"),
+            InlineKeyboardButton(text="⚽ Futbol olami", callback_data="select_mode:football"),
+        ],
+        [
+            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="select_mode:cartoon"),
+            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="select_mode:movies"),
+        ],
+        [
+            InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="select_mode:actors"),
+            InlineKeyboardButton(text="🤝 Real hayotda o‘ynash", callback_data="select_mode:reallife"),
+        ],
     ])
 
 
 def reallife_pool_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="rl_pool:random")],
-        [InlineKeyboardButton(text="⚽ Futbol olami", callback_data="rl_pool:football")],
-        [InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="rl_pool:cartoon")],
-        [InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="rl_pool:movies")],
+        [
+            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data="rl_pool:uzbek"),
+            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data="rl_pool:famous"),
+        ],
+        [
+            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data="rl_pool:inanimate"),
+            InlineKeyboardButton(text="⚽ Futbol olami", callback_data="rl_pool:football"),
+        ],
+        [
+            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="rl_pool:cartoon"),
+            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="rl_pool:movies"),
+        ],
         [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="rl_pool:actors")],
     ])
 
@@ -959,6 +1359,26 @@ def turn_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💡 Javobni topdim", callback_data="found_answer")]
     ])
+
+
+def private_turn_kb(uid: int) -> InlineKeyboardMarkup:
+    inv = get_user_inv(str(uid))
+    rows = []
+    if inv.get("hints", 0) > 0:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"💡 Maslahat ishlatish ({inv['hints']} ta bor)",
+                callback_data="use_hint"
+            )
+        ])
+    if inv.get("rerolls", 0) > 0:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🔄 Rolni almashtirish ({inv['rerolls']} ta bor)",
+                callback_data="use_reroll"
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def yes_no_kb(yes_cnt: int = 0, no_cnt: int = 0) -> InlineKeyboardMarkup:
@@ -1009,17 +1429,32 @@ def cancel_timer(game: dict):
 def format_summary(players: dict) -> str:
     lines = []
     for p in players.values():
+        t_delta = p.get("trophies_delta", 0)
+        d_delta = p.get("diamonds_delta", 0)
         if p.get("guessed"):
-            status = f"🏆 YUTDI (+{p.get('points', 0)} ball)"
+            status = f"🏆 YUTDI (+{p.get('points', 0)} ball, +{t_delta} 🏆, +{d_delta} 💎)"
         elif p.get("eliminated"):
-            status = "🚫 CHIQARILDI (YUTQAZDI)"
+            status = f"🚫 CHIQARILDI ({t_delta} 🏆, +{d_delta} 💎)"
         else:
-            status = "💀 YUTQAZDI"
+            status = f"💀 YUTQAZDI ({t_delta} 🏆, +{d_delta} 💎)"
         lines.append(
             f"• <b>{esc(p['name'])}</b> — <b>{esc(p['role'])}</b> ({status})\n"
             f"  <i>{esc(p['desc'])}</i>"
         )
     return "\n".join(lines)
+
+
+async def finalize_remaining_losers(chat_id: int, game: dict):
+    for uid, p in game["players"].items():
+        if not p.get("guessed") and not p.get("eliminated") and not p.get("settled"):
+            p["settled"] = True
+            t_delta = -5
+            d_delta = 3
+            p["trophies_delta"] = t_delta
+            p["diamonds_delta"] = d_delta
+            add_trophies(uid, t_delta)
+            add_diamonds(uid, d_delta)
+            record_game_participation(uid, won=False)
 
 
 async def advance_turn(chat_id: int, chat_title: str):
@@ -1053,10 +1488,17 @@ async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
 
         if player["missed_turns"] >= MAX_MISSED_TURNS:
             player["eliminated"] = True
+            if not player.get("settled"):
+                player["settled"] = True
+                player["trophies_delta"] = -5
+                player["diamonds_delta"] = 3
+                add_trophies(uid, -5)
+                add_diamonds(uid, 3)
+                record_game_participation(uid, won=False)
             await bot.send_message(
                 chat_id,
                 f"🚫 {mention(uid, name)} ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagani uchun "
-                f"<b>o‘yindan chiqarildi va yutqazdi</b>!\n"
+                f"<b>o‘yindan chiqarildi va yutqazdi</b> (-5 🏆, +3 💎)!\n"
                 f"Roli: <b>{esc(player['role'])}</b>\n"
                 f"<i>{esc(player['desc'])}</i>",
                 parse_mode="HTML"
@@ -1118,6 +1560,7 @@ async def next_turn(chat_id: int, chat_title: str):
 
     active = [uid for uid in game["order"] if not is_player_out(game["players"][uid])]
     if len(active) <= 1:
+        await finalize_remaining_losers(chat_id, game)
         loser_text = ""
         if len(active) == 1:
             loser_id = active[0]
@@ -1153,13 +1596,16 @@ async def next_turn(chat_id: int, chat_title: str):
     game["guess_text"] = None
     game["votes"] = {}
     game["poll_msg_id"] = None
+    game["active_turn_chat"] = chat_id
 
     try:
+        p_kb = private_turn_kb(uid)
         await bot.send_message(
             uid,
             f"🎯 <b>{esc(safe_title)}</b> — <b>SIZNING NAVBATINGIZ!</b>\n"
             f"• Savol berish uchun guruhdagi navbat xabariga <b>reply</b> qilib savol yozing ({TURN_TIMEOUT}s).\n"
             f"• Yoki guruhdagi <b>«Javobni topdim»</b> tugmasini bosing!",
+            reply_markup=p_kb if p_kb.inline_keyboard else None,
             parse_mode="HTML"
         )
     except Exception:
@@ -1227,6 +1673,7 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
         if win_cnt > lose_cnt:
             asker["guessed"] = True
             pts = max(1, len(game["players"]) - game["guessed_count"])
+            rank_idx = game["guessed_count"]
             game["guessed_count"] += 1
             asker["points"] = asker.get("points", 0) + pts
             add_points(
@@ -1236,9 +1683,29 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
                 full_name=asker.get("name"),
                 username=asker.get("username"),
             )
+
+            base_trophies = 25 if rank_idx == 0 else (15 if rank_idx == 1 else 10)
+            base_diamonds = 15 if rank_idx == 0 else (8 if rank_idx == 1 else 5)
+            inv = get_user_inv(str(asker_id))
+            mult = 1
+            if inv.get("double", 0) > 0:
+                inv["double"] -= 1
+                mult = 2
+                save_stats(stats_data)
+
+            t_gain = base_trophies * mult
+            d_gain = base_diamonds * mult
+            asker["trophies_delta"] = t_gain
+            asker["diamonds_delta"] = d_gain
+            asker["settled"] = True
+            add_trophies(asker_id, t_gain)
+            add_diamonds(asker_id, d_gain)
+            record_game_participation(asker_id, won=True)
+
+            x2_note = " ⚡ <b>(2x faollashtirildi!)</b>" if mult == 2 else ""
             await bot.send_message(
                 chat_id,
-                f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI (+{pts} ball)!</b>{note}\n"
+                f"🏆 <b>TABRIKLAYMIZ, {esc(asker['name'])} YUTDI (+{pts} ball, +{t_gain} 🏆, +{d_gain} 💎)!</b>{x2_note}{note}\n"
                 f"Javobi: <b>{esc(asker['role'])}</b> (Topdi: {win_cnt} | Topmadi: {lose_cnt})\n"
                 f"<i>{esc(asker['desc'])}</i>",
                 parse_mode="HTML"
@@ -1275,6 +1742,95 @@ async def trigger_continue(chat_id: int, chat_title: str) -> tuple[bool, str]:
     return True, "Navbat qayta davom ettirildi."
 
 
+async def build_profil_text(uid: int) -> str:
+    uid_str = str(uid)
+    label = await resolve_display_name(uid_str)
+    trophies = stats_data["trophies"].get(uid_str, 0)
+    diamonds = stats_data["diamonds"].get(uid_str, 0)
+    perstat_pts = stats_data["scores"].get(uid_str, 0)
+    wins = stats_data["wins"].get(uid_str, 0)
+    played = stats_data["games_played"].get(uid_str, 0)
+    title_label = get_active_title_label(uid_str)
+    inv = get_user_inv(uid_str)
+    save_stats(stats_data)
+    return (
+        f"💎 <b>Profil va Balans</b>\n\n"
+        f"👤 {label}\n"
+        f"🎖 Unvon: <b>{esc(title_label)}</b>\n"
+        f"🏆 Kuboklar: <b>{trophies}</b>\n"
+        f"💎 Olmoslar: <b>{diamonds}</b>\n"
+        f"📊 Perstat ball: <b>{perstat_pts}</b>\n"
+        f"🎮 O‘yinlar / G‘alabalar: <b>{played}</b> / <b>{wins}</b>\n\n"
+        f"🎒 <b>Zaxira buyumlar:</b>\n"
+        f"• 💡 Maslahat: <b>{inv.get('hints', 0)} ta</b>\n"
+        f"• 🔄 Rol almashtirish: <b>{inv.get('rerolls', 0)} ta</b>\n"
+        f"• ⚡ 2x Mukofot: <b>{inv.get('double', 0)} ta</b>"
+    )
+
+
+async def build_shop_text(uid: int) -> str:
+    uid_str = str(uid)
+    diamonds = stats_data["diamonds"].get(uid_str, 0)
+    inv = get_user_inv(uid_str)
+    return (
+        f"🛒 <b>Olmos Do‘koni</b>\n"
+        f"💎 Sizning balansingiz: <b>{diamonds} olmos</b>\n\n"
+        f"🎒 Zaxirangiz: 💡 <b>{inv.get('hints', 0)}</b> | 🔄 <b>{inv.get('rerolls', 0)}</b> | ⚡ <b>{inv.get('double', 0)}</b>\n\n"
+        f"• <b>💡 Sirli Maslahat ({HINT_COST} 💎):</b> O‘yin vaqtida rolingiz bo‘yicha 1 ta sirli ip uchi.\n"
+        f"• <b>🔄 Rolni almashtirish ({REROLL_COST} 💎):</b> Navbat vaqtida rolingizni yangisiga almashtirish.\n"
+        f"• <b>⚡ 2x Mukofot ({DOUBLE_COST} 💎):</b> Keyingi g‘alabadagi kubok va olmosni 2 barobar oshiradi.\n"
+        f"• <b>👑 Unvonlar:</b> Profilingizda ko‘rinadigan maxsus maqom."
+    )
+
+
+async def build_bonus_text(uid: int) -> str:
+    uid_str = str(uid)
+    diamonds = stats_data["diamonds"].get(uid_str, 0)
+    sub_done = uid_str in stats_data["sub_bonus_claimed"]
+    sub_status = "✅ Olingan" if sub_done else f"🎁 Mavjud (+{SUB_BONUS_DIAMONDS} 💎)"
+
+    last_d = stats_data["last_daily"].get(uid_str, 0)
+    rem = int(DAILY_COOLDOWN_SEC - (time.time() - last_d))
+    if rem <= 0:
+        daily_status = f"🎁 Mavjud (+{DAILY_BONUS_DIAMONDS} 💎)"
+    else:
+        hrs = rem // 3600
+        mins = (rem % 3600) // 60
+        daily_status = f"⏳ {hrs}s {mins}m qoldi"
+
+    return (
+        f"🎁 <b>Bepul Olmos Markazi</b>\n"
+        f"💎 Balansingiz: <b>{diamonds} olmos</b>\n\n"
+        f"1. <b>Kanal va guruhga a’zolik bonusi</b> (@menkimman1oyini & @menkimmanofficial): {sub_status}\n"
+        f"2. <b>Kunlik bonus (24 soatda 1 marta):</b> {daily_status}"
+    )
+
+
+async def build_top_text() -> str:
+    all_uids = set(stats_data["trophies"].keys()) | set(stats_data["scores"].keys()) | set(stats_data["diamonds"].keys())
+    ranked = sorted(
+        all_uids,
+        key=lambda u: (
+            stats_data["trophies"].get(u, 0),
+            stats_data["scores"].get(u, 0),
+            stats_data["diamonds"].get(u, 0),
+        ),
+        reverse=True,
+    )[:10]
+
+    lines = []
+    for idx, uid_str in enumerate(ranked):
+        label = await resolve_display_name(uid_str)
+        trophies = stats_data["trophies"].get(uid_str, 0)
+        diamonds = stats_data["diamonds"].get(uid_str, 0)
+        pts = stats_data["scores"].get(uid_str, 0)
+        lines.append(f"{idx + 1}. {label} — <b>{trophies} 🏆</b> | {diamonds} 💎 | {pts} ball")
+
+    save_stats(stats_data)
+    body = "\n".join(lines) if lines else "Hali reyting ma’lumotlari yo‘q."
+    return f"🏆 <b>Reyting (TOP-10 — Kuboklar bo‘yicha)</b>\n\n{body}"
+
+
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     u = message.from_user
@@ -1287,6 +1843,305 @@ async def cmd_help(message: Message):
     u = message.from_user
     record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
     await message.answer(GUIDE_TEXT, parse_mode="HTML")
+
+
+@dp.message(Command("profil"))
+async def cmd_profil(message: Message):
+    u = message.from_user
+    if not u:
+        return
+    record_user(u.id, u.full_name, u.username)
+    txt = await build_profil_text(u.id)
+    await message.answer(txt, parse_mode="HTML")
+
+
+@dp.message(Command("shop"))
+async def cmd_shop(message: Message):
+    u = message.from_user
+    if not u:
+        return
+    record_user(u.id, u.full_name, u.username)
+    txt = await build_shop_text(u.id)
+    await message.answer(txt, reply_markup=shop_kb(), parse_mode="HTML")
+
+
+@dp.message(Command("bonus"))
+async def cmd_bonus(message: Message):
+    u = message.from_user
+    if not u:
+        return
+    record_user(u.id, u.full_name, u.username)
+    txt = await build_bonus_text(u.id)
+    await message.answer(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+
+
+@dp.message(Command("top"))
+async def cmd_top(message: Message):
+    u = message.from_user
+    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
+    txt = await build_top_text()
+    await message.answer(txt, parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("menu:"))
+async def on_menu_cb(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    uid = callback.from_user.id
+    record_user(uid, callback.from_user.full_name, callback.from_user.username)
+    action = callback.data.split(":", 1)[1]
+
+    if action == "start":
+        await callback.message.edit_text(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
+    elif action == "profil":
+        txt = await build_profil_text(uid)
+        back_kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")]
+        ])
+        await callback.message.edit_text(txt, reply_markup=back_kb, parse_mode="HTML")
+    elif action == "shop":
+        txt = await build_shop_text(uid)
+        await callback.message.edit_text(txt, reply_markup=shop_kb(), parse_mode="HTML")
+    elif action == "bonus":
+        txt = await build_bonus_text(uid)
+        await callback.message.edit_text(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+    elif action == "top":
+        txt = await build_top_text()
+        back_kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")]
+        ])
+        await callback.message.edit_text(txt, reply_markup=back_kb, parse_mode="HTML")
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("buy:"))
+async def on_buy_cb(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    uid = callback.from_user.id
+    uid_str = str(uid)
+    record_user(uid, callback.from_user.full_name, callback.from_user.username)
+
+    item = callback.data.split(":", 1)[1]
+    diamonds = stats_data["diamonds"].get(uid_str, 0)
+    inv = get_user_inv(uid_str)
+    owned_titles = stats_data["titles"].setdefault(uid_str, [])
+
+    if item == "hint":
+        if diamonds < HINT_COST:
+            await callback.answer(f"Olmos yetarli emas! ({HINT_COST} 💎 kerak)", show_alert=True)
+            return
+        add_diamonds(uid, -HINT_COST)
+        inv["hints"] = inv.get("hints", 0) + 1
+        save_stats(stats_data)
+        await callback.answer("💡 1 ta Sirli Maslahat xarid qilindi!")
+    elif item == "reroll":
+        if diamonds < REROLL_COST:
+            await callback.answer(f"Olmos yetarli emas! ({REROLL_COST} 💎 kerak)", show_alert=True)
+            return
+        add_diamonds(uid, -REROLL_COST)
+        inv["rerolls"] = inv.get("rerolls", 0) + 1
+        save_stats(stats_data)
+        await callback.answer("🔄 1 ta Rol almashtirish xarid qilindi!")
+    elif item == "double":
+        if diamonds < DOUBLE_COST:
+            await callback.answer(f"Olmos yetarli emas! ({DOUBLE_COST} 💎 kerak)", show_alert=True)
+            return
+        add_diamonds(uid, -DOUBLE_COST)
+        inv["double"] = inv.get("double", 0) + 1
+        save_stats(stats_data)
+        await callback.answer("⚡ 1 ta 2x Mukofot xarid qilindi!")
+    else:
+        matched = next((t for t in TITLES_CATALOG if t[0] == item), None)
+        if not matched:
+            await callback.answer("Noma’lum mahsulot.", show_alert=True)
+            return
+        t_key, t_label, t_price = matched
+        if t_key in owned_titles:
+            stats_data["active_title"][uid_str] = t_key
+            save_stats(stats_data)
+            await callback.answer(f"Unvon faollashtirildi: {t_label}")
+        else:
+            if diamonds < t_price:
+                await callback.answer(f"Olmos yetarli emas! ({t_price} 💎 kerak)", show_alert=True)
+                return
+            add_diamonds(uid, -t_price)
+            owned_titles.append(t_key)
+            stats_data["active_title"][uid_str] = t_key
+            save_stats(stats_data)
+            await callback.answer(f"Unvon xarid qilindi: {t_label}!")
+
+    txt = await build_shop_text(uid)
+    try:
+        await callback.message.edit_text(txt, reply_markup=shop_kb(), parse_mode="HTML")
+    except Exception:
+        pass
+
+
+@dp.callback_query(F.data.startswith("bonus:"))
+async def on_bonus_cb(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    uid = callback.from_user.id
+    uid_str = str(uid)
+    record_user(uid, callback.from_user.full_name, callback.from_user.username)
+    action = callback.data.split(":", 1)[1]
+
+    if action == "check_sub":
+        if uid_str in stats_data["sub_bonus_claimed"]:
+            await callback.answer("Bu bonus allaqachon olingan!", show_alert=True)
+            return
+
+        ch_ok = False
+        gr_ok = False
+        try:
+            m_ch = await bot.get_chat_member(BONUS_CHANNEL_CHAT, uid)
+            ch_ok = getattr(m_ch, "status", None) in ("member", "administrator", "creator")
+        except Exception:
+            ch_ok = False
+
+        try:
+            m_gr = await bot.get_chat_member(BONUS_GROUP_CHAT, uid)
+            gr_ok = getattr(m_gr, "status", None) in ("member", "administrator", "creator")
+        except Exception:
+            gr_ok = False
+
+        if not (ch_ok and gr_ok):
+            await callback.answer(
+                "Avval @menkimman1oyini kanal va @menkimmanofficial guruhga a’zo bo‘ling!",
+                show_alert=True
+            )
+            return
+
+        stats_data["sub_bonus_claimed"].append(uid_str)
+        save_stats(stats_data)
+        add_diamonds(uid, SUB_BONUS_DIAMONDS)
+        await callback.answer(f"Tabriklaymiz! +{SUB_BONUS_DIAMONDS} 💎 olmos berildi!", show_alert=True)
+
+    elif action == "daily":
+        last_d = stats_data["last_daily"].get(uid_str, 0)
+        rem = int(DAILY_COOLDOWN_SEC - (time.time() - last_d))
+        if rem > 0:
+            hrs = rem // 3600
+            mins = (rem % 3600) // 60
+            await callback.answer(f"Kunlik bonus hali ochilmadi. {hrs}s {mins}m kuting.", show_alert=True)
+            return
+
+        stats_data["last_daily"][uid_str] = time.time()
+        save_stats(stats_data)
+        add_diamonds(uid, DAILY_BONUS_DIAMONDS)
+        await callback.answer(f"Kunlik bonus: +{DAILY_BONUS_DIAMONDS} 💎 olmos!", show_alert=True)
+
+    txt = await build_bonus_text(uid)
+    try:
+        await callback.message.edit_text(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+    except Exception:
+        pass
+
+
+@dp.callback_query(F.data == "use_hint")
+async def on_use_hint(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    uid = callback.from_user.id
+    uid_str = str(uid)
+    inv = get_user_inv(uid_str)
+    if inv.get("hints", 0) <= 0:
+        await callback.answer("Maslahatingiz qolmagan! Do‘kondan xarid qiling.", show_alert=True)
+        return
+
+    target_game = None
+    for g in games.values():
+        if g.get("status") == "playing" and uid in g.get("players", {}):
+            target_game = g
+            break
+
+    if not target_game:
+        await callback.answer("Hozir faol o‘yinda emassiz.", show_alert=True)
+        return
+
+    p = target_game["players"][uid]
+    pool_title = MODE_POOLS.get(target_game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
+    hint_txt = get_role_hint(p["role"], p["desc"], pool_title)
+
+    inv["hints"] -= 1
+    save_stats(stats_data)
+
+    new_text = f"{callback.message.html_text}\n\n💡 <b>Sirli maslahat:</b> {hint_txt}"
+    p_kb = private_turn_kb(uid)
+    try:
+        await callback.message.edit_text(
+            new_text,
+            reply_markup=p_kb if p_kb.inline_keyboard else None,
+            parse_mode="HTML"
+        )
+    except Exception:
+        await callback.message.answer(f"💡 <b>Sirli maslahat:</b> {hint_txt}", parse_mode="HTML")
+    await callback.answer("Maslahat ko‘rsatildi!")
+
+
+@dp.callback_query(F.data == "use_reroll")
+async def on_use_reroll(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    uid = callback.from_user.id
+    uid_str = str(uid)
+    inv = get_user_inv(uid_str)
+    if inv.get("rerolls", 0) <= 0:
+        await callback.answer("Rol almashtirish imkoniyatingiz qolmagan!", show_alert=True)
+        return
+
+    target_chat_id = None
+    target_game = None
+    for cid, g in games.items():
+        if g.get("status") == "playing" and uid in g.get("players", {}):
+            target_chat_id = cid
+            target_game = g
+            break
+
+    if not target_game or target_chat_id is None:
+        await callback.answer("Hozir faol o‘yinda emassiz.", show_alert=True)
+        return
+
+    p = target_game["players"][uid]
+    pool = target_game.get("pool") or MODE_POOLS.get(target_game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[1]
+    used_roles = {pl.get("role") for pl in target_game["players"].values() if pl.get("role")}
+    if p.get("gender") == "female":
+        cands = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
+        if not cands:
+            cands = [r for r in pool if r[2] != "sport"]
+    else:
+        cands = [r for r in pool if r[0] not in used_roles]
+    if not cands:
+        cands = list(pool)
+
+    new_role, new_desc, _ = random.choice(cands)
+    p["role"] = new_role
+    p["desc"] = new_desc
+    inv["rerolls"] -= 1
+    save_stats(stats_data)
+
+    # Boshqa o'yinchilarga yangilangan rolni shaxsiy xabarda yuborish
+    safe_title = target_game.get("chat_title") or "Guruh"
+    for oid, op in target_game["players"].items():
+        if oid != uid:
+            try:
+                await bot.send_message(
+                    oid,
+                    f"🔄 <b>{esc(safe_title)}</b> — <b>{esc(p['name'])}</b> rolini almashtirdi!\n"
+                    f"Yangi roli: <b>{esc(new_role)}</b>\n"
+                    f"<i>{esc(new_desc)}</i>",
+                    parse_mode="HTML"
+                )
+            except Exception:
+                pass
+
+    p_kb = private_turn_kb(uid)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=p_kb if p_kb.inline_keyboard else None)
+    except Exception:
+        pass
+    await callback.answer("Rolingiz yangilandi! (O‘zingiz ko‘rmaysiz)")
 
 
 @dp.message(Command("stats"))
@@ -1359,6 +2214,8 @@ async def cmd_perstat(message: Message):
     record_user(u.id, u.full_name, u.username)
     uid_str = str(u.id)
     total_pts = stats_data.get("scores", {}).get(uid_str, 0)
+    trophies = stats_data.get("trophies", {}).get(uid_str, 0)
+    diamonds = stats_data.get("diamonds", {}).get(uid_str, 0)
     label = await resolve_display_name(uid_str)
 
     group_lines = []
@@ -1384,6 +2241,7 @@ async def cmd_perstat(message: Message):
     await message.answer(
         f"👤 <b>Shaxsiy statistika</b>\n\n"
         f"{label}\n"
+        f"🏆 Kuboklar: <b>{trophies}</b> | 💎 Olmoslar: <b>{diamonds}</b>\n"
         f"🏅 Jami ball: <b>{total_pts}</b>{groups_block}",
         parse_mode="HTML"
     )
@@ -1573,7 +2431,6 @@ async def cmd_rl_distribute(message: Message):
         role, desc, _ = available[idx]
         assigned.append((pname, role, desc))
 
-    # Har bir o'yinchiga O'ZIDAN BOSHQA barcha ishtirokchilarning rollarini ko'rsatamiz
     blocks = []
     for i, (viewer_name, _, _) in enumerate(assigned):
         others = []
@@ -1631,6 +2488,9 @@ async def on_join(callback: CallbackQuery):
         "eliminated": False,
         "missed_turns": 0,
         "points": 0,
+        "trophies_delta": 0,
+        "diamonds_delta": 0,
+        "settled": False,
     }
     names = "\n".join(
         f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
