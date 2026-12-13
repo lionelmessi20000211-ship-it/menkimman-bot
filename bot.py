@@ -1589,6 +1589,8 @@ def create_group_webapp_room(
             }
         ],
     }
+    rooms[room_id]["lobby_deadline"] = time.time() + 300
+    rooms[room_id]["lobby_timer_task"] = asyncio.create_task(room_lobby_timer(room_id))
     return room_id
 
 
@@ -1845,7 +1847,8 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
 
     uid_str = str(uid)
     inv = get_user_inv(uid_str)
-    rem_sec = max(0, int((room.get("deadline") or 0) - time.time()))
+    timer_deadline = room.get("lobby_deadline", 0) if room.get("status") == "lobby" else room.get("deadline", 0)
+    rem_sec = max(0, int((timer_deadline or 0) - time.time()))
 
     return {
         "room_id": room["room_id"],
@@ -2022,6 +2025,7 @@ async def api_state(request: web.Request) -> web.Response:
             "active_title": stats_data["active_title"].get(uid_str),
         },
         "top": top_list,
+        "bot_username": reqs.get("bot_username", ""),
         "room": room_payload,
     })
 
@@ -2097,8 +2101,10 @@ async def api_room_create(request: web.Request) -> web.Response:
         ],
     }
 
+    rooms[room_id]["lobby_deadline"] = time.time() + 300
+    rooms[room_id]["lobby_timer_task"] = asyncio.create_task(room_lobby_timer(room_id))
     me = await bot.get_me()
-    invite_link = f"https://t.me/{me.username}?start=room_{room_id}"
+    invite_link = f"https://t.me/{me.username}?startapp=room_{room_id}"
     return web.json_response({
         "ok": True,
         "room_id": room_id,
@@ -2153,6 +2159,79 @@ async def api_room_join(request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
 
 
+async def start_room_game_unlocked(room_id: str, room: dict) -> bool:
+    """Start a lobby while its room lock is already held."""
+    if room.get("status") != "lobby" or len(room.get("players", {})) < 2:
+        return False
+
+    _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
+    pids = list(room["order"])
+    random.shuffle(pids)
+    used_roles = set()
+    sorted_pids = sorted(pids, key=lambda u: 0 if room["players"][u]["gender"] == "female" else 1)
+
+    for p_uid in sorted_pids:
+        gender = room["players"][p_uid]["gender"]
+        if gender == "female":
+            cands = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
+            if not cands:
+                cands = [r for r in pool if r[0] not in used_roles]
+        else:
+            cands = [r for r in pool if r[0] not in used_roles]
+        if not cands:
+            cands = list(pool)
+        role, desc, _ = random.choice(cands)
+        used_roles.add(role)
+        room["players"][p_uid].update({
+            "role": role, "desc": desc, "hint": None, "guessed": False,
+            "eliminated": False, "missed_turns": 0, "trophies_delta": 0,
+            "diamonds_delta": 0, "settled": False,
+        })
+
+    room["order"] = pids
+    room["turn_idx"] = 0
+    room["turn_seq"] = 1
+    room["guessed_count"] = 0
+    room["status"] = "playing"
+    room["phase"] = "waiting_question"
+    room["current_question"] = None
+    room["guess_text"] = None
+    room["votes"] = {}
+    room["deadline"] = time.time() + TURN_TIMEOUT
+    room["lobby_deadline"] = 0
+    lobby_task = room.get("lobby_timer_task")
+    if lobby_task and not lobby_task.done() and lobby_task is not asyncio.current_task():
+        lobby_task.cancel()
+    room["lobby_timer_task"] = None
+
+    first_name = room["players"][pids[0]]["name"]
+    add_room_chat(room, None, "Tizim", f"🚀 O‘yin boshlandi! Birinchi navbat: {first_name}", "system")
+    cancel_room_timer(room)
+    room["timer_task"] = asyncio.create_task(room_turn_timer(room_id, room["turn_seq"]))
+    return True
+
+
+async def room_lobby_timer(room_id: str):
+    """Start automatically after five minutes, or cancel an undersized room."""
+    try:
+        await asyncio.sleep(300)
+    except asyncio.CancelledError:
+        return
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or room.get("status") != "lobby":
+            return
+        if len(room.get("players", {})) < 2:
+            room["status"] = "cancelled"
+            room["phase"] = "cancelled"
+            room["lobby_deadline"] = 0
+            room["lobby_timer_task"] = None
+            add_room_chat(room, None, "Tizim", "⛔ 5 daqiqa ichida kamida 2 o‘yinchi yig‘ilmadi. Xona bekor qilindi.", "system")
+            return
+        await start_room_game_unlocked(room_id, room)
+
+
 async def api_room_start(request: web.Request) -> web.Response:
     body = await request.json()
     user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
@@ -2169,55 +2248,11 @@ async def api_room_start(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "Faqat xona yaratuvchisi o‘yinni boshlay oladi."}, status=403)
         if len(room["players"]) < 2:
             return web.json_response({"ok": False, "error": "Kamida 2 o‘yinchi kerak."}, status=400)
-
-        _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
-        pids = list(room["order"])
-        random.shuffle(pids)
-        used_roles = set()
-        sorted_pids = sorted(pids, key=lambda u: 0 if room["players"][u]["gender"] == "female" else 1)
-
-        for p_uid in sorted_pids:
-            gender = room["players"][p_uid]["gender"]
-            if gender == "female":
-                cands = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
-                if not cands:
-                    cands = [r for r in pool if r[0] not in used_roles]
-            else:
-                cands = [r for r in pool if r[0] not in used_roles]
-            if not cands:
-                cands = list(pool)
-            role, desc, _ = random.choice(cands)
-            used_roles.add(role)
-            room["players"][p_uid].update({
-                "role": role,
-                "desc": desc,
-                "hint": None,
-                "guessed": False,
-                "eliminated": False,
-                "missed_turns": 0,
-                "trophies_delta": 0,
-                "diamonds_delta": 0,
-                "settled": False,
-            })
-
-        room["order"] = pids
-        room["turn_idx"] = 0
-        room["turn_seq"] = 1
-        room["guessed_count"] = 0
-        room["status"] = "playing"
-        room["phase"] = "waiting_question"
-        room["current_question"] = None
-        room["guess_text"] = None
-        room["votes"] = {}
-        room["deadline"] = time.time() + TURN_TIMEOUT
-
-        first_name = room["players"][pids[0]]["name"]
-        add_room_chat(room, None, "Tizim", f"🚀 O‘yin boshlandi! Birinchi navbat: {first_name}", "system")
-        cancel_room_timer(room)
-        room["timer_task"] = asyncio.create_task(room_turn_timer(room_id, room["turn_seq"]))
-
+        if room.get("status") != "lobby":
+            return web.json_response({"ok": False, "error": "Xona kutish holatida emas."}, status=400)
+        if not await start_room_game_unlocked(room_id, room):
+            return web.json_response({"ok": False, "error": "O‘yinni boshlash imkoni bo‘lmadi."}, status=400)
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
-
 
 async def api_room_chat(request: web.Request) -> web.Response:
     body = await request.json()
