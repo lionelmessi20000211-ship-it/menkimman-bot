@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Men Kimman? — Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --card-2: #1a2334;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f6fb;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --gold: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0 0 78px 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 14px;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .badge {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .container {
+      padding: 12px 14px;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0 0 8px 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.secondary {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    button.success {
+      background: var(--accent-2);
+      color: #06210f;
+    }
+
+    button.danger {
+      background: var(--danger);
+    }
+
+    button.gold {
+      background: var(--gold);
+      color: #1f1400;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+
+    .player-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--card-2);
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .player-item.active-turn {
+      border-color: var(--gold);
+    }
+
+    .chat-box {
+      max-height: 240px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+
+    .chat-msg {
+      font-size: 13px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--card-2);
+    }
+
+    .chat-msg.system {
+      background: rgba(59, 130, 246, 0.14);
+      color: #dbeafe;
+    }
+
+    .role-box {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      margin-bottom: 10px;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: rgba(11, 15, 23, 0.96);
+      border-top: 1px solid var(--border);
+      padding: 6px 4px;
+      z-index: 25;
+    }
+
+    .nav-btn {
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 2px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .nav-btn.active {
+      color: var(--text);
+      background: var(--card-2);
+    }
+
+    .tab {
+      display: none;
+    }
+
+    .tab.active {
+      display: block;
+    }
+
+    .toast {
+      position: fixed;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      z-index: 50;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🎭 Men Kimman?</div>
+    <div class="badges">
+      <span class="badge" id="topTrophies">🏆 0</span>
+      <span class="badge" id="topDiamonds">💎 0</span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="container">
+    <div class="card" id="eligCard" style="display:none;">
+      <div class="card-title">⚠️ Kirish shartlari bajarilmagan</div>
+      <div class="muted" id="eligDesc" style="margin-bottom:10px;"></div>
+      <div class="row" id="eligActions"></div>
+    </div>
+
+    <!-- XONA / O'YIN TABI -->
+    <div class="tab active" id="tab-room">
+      <div class="card" id="lobbySetupCard">
+        <div class="card-title">🏠 Yangi xona yaratish yoki qo‘shilish</div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div>
+            <label class="muted">Rejim</label>
+            <select id="modeSelect"></select>
+          </div>
+          <div>
+            <label class="muted">Jinsingiz</label>
+            <select id="genderSelect">
+              <option value="male">👨 O‘g‘il bola</option>
+              <option value="female">👩 Qiz bola</option>
+            </select>
+          </div>
+        </div>
+        <button class="success" style="width:100%; margin-bottom:10px;" onclick="createRoom()">🚀 Xona yaratish</button>
+
+        <div class="row">
+          <input id="joinRoomInput" placeholder="Xona kodi (masalan: A1B2C3)" style="flex:1; text-transform:uppercase;" />
+          <button onclick="joinRoomByInput()">Qo‘shilish</button>
+        </div>
+      </div>
+
+      <div id="activeRoomArea" style="display:none;">
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <div>
+              <strong id="roomCodeTitle">Xona</strong>
+              <span class="pill" id="roomModePill">Rejim</span>
+            </div>
+            <span class="pill" id="roomTimerPill">⏳ 0s</span>
+          </div>
+          <div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
+          <div class="row" id="roomCreatorBtns"></div>
+        </div>
+
+        <div class="card" id="myRoleCard" style="display:none;">
+          <div class="card-title">🕵️ Boshqa o‘yinchilarning rollari</div>
+          <div class="muted" style="margin-bottom:8px;">O‘z rolingizni faqat qolganlar ko‘radi.</div>
+          <div id="othersRolesList"></div>
+          <div id="myHintBox" class="role-box" style="display:none; margin-top:8px;"></div>
+          <div class="row" style="margin-top:8px;">
+            <button class="secondary" onclick="roomAction('use_hint')">💡 Maslahat (<span id="invHints">0</span>)</button>
+            <button class="secondary" onclick="roomAction('use_reroll')">🔄 Rol almashtirish (<span id="invRerolls">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="card" id="turnActionCard" style="display:none;">
+          <div class="card-title">🎤 Sizning navbatingiz!</div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="questionInput" placeholder="«Ha» yoki «Yo‘q» deb javob beriladigan savol yozing..." style="flex:1;" />
+            <button onclick="submitQuestion()">Savol</button>
+          </div>
+          <div class="row">
+            <input id="guessInput" placeholder="Kimligingizni topsangiz, taxminni yozing..." style="flex:1;" />
+            <button class="gold" onclick="submitGuess()">💡 Topdim</button>
+          </div>
+        </div>
+
+        <div class="card" id="voteCard" style="display:none;">
+          <div class="card-title" id="voteTitle">🗳 Ovoz berish</div>
+          <div id="voteSubject" style="margin-bottom:10px;"></div>
+          <div class="row" id="voteButtons"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">👥 Ishtirokchilar</div>
+          <div id="playersList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">💬 Xona chati</div>
+          <div class="chat-box" id="chatBox"></div>
+          <div class="row">
+            <input id="chatInput" placeholder="Xabar yozing (navbat shart emas)..." style="flex:1;" onkeydown="if(event.key==='Enter') sendChat()" />
+            <button onclick="sendChat()">Yuborish</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DO'KON TABI -->
+    <div class="tab" id="tab-shop">
+      <div class="card">
+        <div class="card-title">🛒 Olmos Do‘koni</div>
+        <div class="muted" id="shopBalanceText" style="margin-bottom:10px;"></div>
+        <div id="shopItems"></div>
+      </div>
+    </div>
+
+    <!-- BONUS TABI -->
+    <div class="tab" id="tab-bonus">
+      <div class="card">
+        <div class="card-title">🎁 Bepul Olmos Markazi</div>
+        <div id="bonusStatusText" class="muted" style="margin-bottom:12px;"></div>
+        <div class="row" style="margin-bottom:10px;">
+          <a href="https://t.me/menkimman1oyini" target="_blank"><button class="secondary">📢 Kanalga o‘tish</button></a>
+          <a href="https://t.me/menkimmanofficial" target="_blank"><button class="secondary">👥 Guruhga o‘tish</button></a>
+        </div>
+        <div class="grid-2">
+          <button class="success" onclick="claimBonus('sub')">✅ Obuna bonusi</button>
+          <button class="gold" onclick="claimBonus('daily')">📅 Kunlik bonus</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROFIL / REYTING TABI -->
+    <div class="tab" id="tab-profile">
+      <div class="card">
+        <div class="card-title">👤 Profilim</div>
+        <div id="profileDetails"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🏆 Reyting (TOP-10)</div>
+        <div id="topList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <button class="nav-btn active" id="nav-room" onclick="switchTab('room')">🎮 Xona</button>
+    <button class="nav-btn" id="nav-shop" onclick="switchTab('shop')">🛒 Do‘kon</button>
+    <button class="nav-btn" id="nav-bonus" onclick="switchTab('bonus')">🎁 Bonus</button>
+    <button class="nav-btn" id="nav-profile" onclick="switchTab('profile')">🏆 Reyting</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const initData = tg ? (tg.initData || "") : "";
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentRoomId = (urlParams.get("room") || "").toUpperCase();
+    const groupId = urlParams.get("group_id");
+    let latestState = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      document.getElementById("nav-" + name).classList.add("active");
+    }
+
+    async function apiGet(path) {
+      const res = await fetch(path, {
+        headers: { "X-Telegram-Init-Data": initData }
+      });
+      return res.json();
+    }
+
+    async function apiPost(path, payload = {}) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": initData
+        },
+        body: JSON.stringify({ ...payload, initData })
+      });
+      return res.json();
+    }
+
+    async function refreshState() {
+      const qs = new URLSearchParams();
+      if (currentRoomId) qs.set("room", currentRoomId);
+      if (groupId) qs.set("group_id", groupId);
+      const data = await apiGet("/api/state?" + qs.toString());
+      if (!data.ok) return;
+      latestState = data;
+      renderAll(data);
+    }
+
+    function renderAll(data) {
+      const u = data.user;
+      document.getElementById("topTrophies").textContent = "🏆 " + u.trophies;
+      document.getElementById("topDiamonds").textContent = "💎 " + u.diamonds;
+
+      const eligCard = document.getElementById("eligCard");
+      if (!data.eligible) {
+        eligCard.style.display = "block";
+        const reqs = data.requirements || {};
+        const issues = [];
+        if (!reqs.started_bot) issues.push("Botga /start bosilmagan");
+        if (!reqs.subscribed_channel) issues.push("@menkimman1oyini kanaliga obuna bo‘linmagan");
+        if (!reqs.bot_in_group) issues.push("Bot tanlangan guruhda yo‘q");
+        document.getElementById("eligDesc").textContent = "Sabab: " + (issues.join(", ") || "Shartlar tekshirilmoqda.");
+        const act = document.getElementById("eligActions");
+        act.innerHTML = "";
+        if (reqs.bot_username) {
+          act.innerHTML += `<a href="https://t.me/${escapeHtml(reqs.bot_username)}?start=1" target="_blank"><button>Botni ochish (/start)</button></a>`;
+        }
+        if (reqs.channel_url) {
+          act.innerHTML += `<a href="${escapeHtml(reqs.channel_url)}" target="_blank"><button class="secondary">Kanalga o‘tish</button></a>`;
+        }
+        act.innerHTML += `<button class="secondary" onclick="refreshState()">Qayta tekshirish</button>`;
+      } else {
+        eligCard.style.display = "none";
+      }
+
+      const modeSel = document.getElementById("modeSelect");
+      if (modeSel.options.length === 0 && Array.isArray(data.modes)) {
+        data.modes.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m.key;
+          opt.textContent = m.title;
+          modeSel.appendChild(opt);
+        });
+      }
+
+      renderRoom(data.room, u);
+      renderShop(data.shop, u);
+      renderBonus(u);
+      renderProfileAndTop(u, data.top || []);
+    }
+
+    function renderRoom(room, user) {
+      const lobbyCard = document.getElementById("lobbySetupCard");
+      const activeArea = document.getElementById("activeRoomArea");
+
+      if (!room) {
+        lobbyCard.style.display = "block";
+        activeArea.style.display = "none";
+        return;
+      }
+
+      lobbyCard.style.display = "none";
+      activeArea.style.display = "block";
+      currentRoomId = room.room_id;
+
+      document.getElementById("roomCodeTitle").textContent = "🏠 Xona #" + room.room_id;
+      document.getElementById("roomModePill").textContent = room.mode_title;
+      document.getElementById("roomTimerPill").textContent = room.rem_sec > 0 ? `⏳ ${room.rem_sec}s` : "⏸ Kutish";
+      document.getElementById("roomStatusText").textContent =
+        room.status === "lobby"
+          ? `Lobbi (${room.players.length} o‘yinchi). Kamida 2 kishi bilan boshlang.`
+          : room.status === "playing"
+            ? "O‘yin davom etmoqda!"
+            : "O‘yin yakunlandi.";
+
+      const creatorBtns = document.getElementById("roomCreatorBtns");
+      creatorBtns.innerHTML = "";
+      if (room.creator_id === user.id || user.id === 7564759333) {
+        if (room.status === "lobby") {
+          creatorBtns.innerHTML += `<button class="success" onclick="startRoom()">▶️ O‘yinni boshlash</button>`;
+        }
+        if (room.status !== "finished") {
+          creatorBtns.innerHTML += `<button class="danger" onclick="roomAction('end_room')">🛑 Yakunlash</button>`;
+        }
+      }
+      creatorBtns.innerHTML += `<button class="secondary" onclick="leaveRoomView()">🚪 Chiqish</button>`;
+
+      const myRoleCard = document.getElementById("myRoleCard");
+      const othersList = document.getElementById("othersRolesList");
+      if (room.status === "playing" || room.status === "finished") {
+        myRoleCard.style.display = "block";
+        const others = room.players.filter(p => !p.is_self && p.role);
+        othersList.innerHTML = others.length
+          ? others.map(p => `<div class="role-box"><strong>${escapeHtml(p.name)}</strong>: <strong>${escapeHtml(p.role)}</strong><div class="muted">${escapeHtml(p.desc || "")}</div></div>`).join("")
+          : `<div class="muted">Boshqa o‘yinchilar rollari ko‘rinadi.</div>`;
+
+        const meObj = room.players.find(p => p.is_self);
+        const hintBox = document.getElementById("myHintBox");
+        if (meObj && meObj.hint) {
+          hintBox.style.display = "block";
+          hintBox.innerHTML = "💡 <strong>Sirli maslahat:</strong> " + meObj.hint;
+        } else {
+          hintBox.style.display = "none";
+        }
+        document.getElementById("invHints").textContent = room.inventory.hints;
+        document.getElementById("invRerolls").textContent = room.inventory.rerolls;
+      } else {
+        myRoleCard.style.display = "none";
+      }
+
+      const turnCard = document.getElementById("turnActionCard");
+      turnCard.style.display = (room.status === "playing" && room.is_my_turn && room.phase === "waiting_question") ? "block" : "none";
+
+      const voteCard = document.getElementById("voteCard");
+      if (room.status === "playing" && (room.phase === "voting_question" || room.phase === "voting_guess")) {
+        voteCard.style.display = "block";
+        const vBtns = document.getElementById("voteButtons");
+        if (room.phase === "voting_question") {
+          document.getElementById("voteTitle").textContent = "❓ Savolga ovoz bering";
+          document.getElementById("voteSubject").textContent = room.current_question || "";
+          vBtns.innerHTML = `
+            <button class="success" onclick="castVote('yes')">✅ Ha (${room.votes.yes})</button>
+            <button class="danger" onclick="castVote('no')">❌ Yo‘q (${room.votes.no})</button>
+          `;
+        } else {
+          document.getElementById("voteTitle").textContent = "💡 Taxminga ovoz bering";
+          document.getElementById("voteSubject").textContent = "Taxmin: " + (room.guess_text || "");
+          vBtns.innerHTML = `
+            <button class="success" onclick="castVote('win')">🏆 Topdi (${room.votes.win})</button>
+            <button class="danger" onclick="castVote('lose')">❌ Topmadi (${room.votes.lose})</button>
+          `;
+        }
+      } else {
+        voteCard.style.display = "none";
+      }
+
+      document.getElementById("playersList").innerHTML = room.players.map(p => {
+        const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "🎤 Navbati" : "";
+        const roleInfo = p.role && !p.is_self ? ` — <b>${escapeHtml(p.role)}</b>` : "";
+        return `<div class="player-item ${p.is_turn ? "active-turn" : ""}">
+          <div>${escapeHtml(p.name)}${roleInfo}</div>
+          <span class="pill">${tag || "Faol"}</span>
+        </div>`;
+      }).join("");
+
+      const chatBox = document.getElementById("chatBox");
+      chatBox.innerHTML = (room.chat || []).map(m =>
+        `<div class="chat-msg ${m.kind === "system" ? "system" : ""}">
+          <strong>${escapeHtml(m.name)}:</strong> ${escapeHtml(m.text)}
+        </div>`
+      ).join("");
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function renderShop(shop, user) {
+      document.getElementById("shopBalanceText").textContent = `Balansingiz: ${user.diamonds} 💎 | Zaxira: 💡 ${user.inventory.hints} | 🔄 ${user.inventory.rerolls} | ⚡ ${user.inventory.double}`;
+      const cards = [
+        { key: "hint", name: "💡 Sirli Maslahat", price: shop.hint_cost },
+        { key: "reroll", name: "🔄 Rolni almashtirish", price: shop.reroll_cost },
+        { key: "double", name: "⚡ 2x Mukofot", price: shop.double_cost },
+        ...(shop.titles || []).map(t => ({ key: t.key, name: t.label, price: t.price, owned: (shop.owned_titles || []).includes(t.key) }))
+      ];
+      document.getElementById("shopItems").innerHTML = cards.map(c => {
+        const lbl = c.owned ? "Faollashtirish" : `Xarid (${c.price} 💎)`;
+        return `<div class="player-item">
+          <div>${escapeHtml(c.name)}</div>
+          <button onclick="buyItem('${escapeHtml(c.key)}')">${escapeHtml(lbl)}</button>
+        </div>`;
+      }).join("");
+    }
+
+    function renderBonus(user) {
+      const subTxt = user.sub_bonus_claimed ? "✅ Obuna bonusi olingan" : "🎁 Obuna bonusi mavjud (+50 💎)";
+      const dailyTxt = user.daily_remaining_sec <= 0
+        ? "🎁 Kunlik bonus mavjud (+20 💎)"
+        : `⏳ Kunlik bonus: ${Math.floor(user.daily_remaining_sec / 3600)}s ${Math.floor((user.daily_remaining_sec % 3600) / 60)}m`;
+      document.getElementById("bonusStatusText").innerHTML = `${subTxt}<br>${dailyTxt}`;
+    }
+
+    function renderProfileAndTop(user, top) {
+      document.getElementById("profileDetails").innerHTML = `
+        <div><strong>${escapeHtml(user.name)}</strong> (${escapeHtml(user.title)})</div>
+        <div class="muted" style="margin-top:4px;">Kuboklar: <b>${user.trophies} 🏆</b> | Olmoslar: <b>${user.diamonds} 💎</b> | Ball: <b>${user.points}</b></div>
+        <div class="muted">O‘yinlar: <b>${user.games_played}</b> | G‘alabalar: <b>${user.wins}</b></div>
+      `;
+      document.getElementById("topList").innerHTML = top.length
+        ? top.map(t => `<div class="player-item"><div>#${t.rank} <strong>${escapeHtml(t.name)}</strong></div><div><b>${t.trophies} 🏆</b> · ${t.diamonds} 💎</div></div>`).join("")
+        : `<div class="muted">Hali reyting bo‘sh.</div>`;
+    }
+
+    async function createRoom() {
+      const mode = document.getElementById("modeSelect").value;
+      const gender = document.getElementById("genderSelect").value;
+      const res = await apiPost("/api/room/create", { mode, gender, group_id: groupId });
+      if (!res.ok) return showToast(res.error || "Xatolik");
+      currentRoomId = res.room_id;
+      showToast("Xona #" + res.room_id + " yaratildi!");
+      refreshState();
+    }
+
+    async function joinRoomByInput() {
+      const code = document.getElementById("joinRoomInput").value.trim().toUpperCase();
+      const gender = document.getElementById("genderSelect").value;
+      if (!code) return showToast("Xona kodini kiriting");
+      const res = await apiPost("/api/room/join", { room_id: code, gender });
+      if (!res.ok) return showToast(res.error || "Xonaga kirib bo‘lmadi");
+      currentRoomId = code;
+      showToast("Xonaga qo‘shildingiz!");
+      refreshState();
+    }
+
+    async function startRoom() {
+      const res = await apiPost("/api/room/start", { room_id: currentRoomId });
+      if (!res.ok) return showToast(res.error || "Boshlab bo‘lmadi");
+      refreshState();
+    }
+
+    async function roomAction(action, extra = {}) {
+      const res = await apiPost("/api/room/action", { room_id: currentRoomId, action, ...extra });
+      if (!res.ok) return showToast(res.error || "Amal bajarilmadi");
+      refreshState();
+    }
+
+    async function submitQuestion() {
+      const inp = document.getElementById("questionInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      await roomAction("ask_question", { text });
+    }
+
+    async function submitGuess() {
+      const inp = document.getElementById("guessInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      await roomAction("submit_guess", { text });
+    }
+
+    async function castVote(vote) {
+      await roomAction("vote", { vote });
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById("chatInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      const res = await apiPost("/api/room/chat", { room_id: currentRoomId, text });
+      if (!res.ok) return showToast(res.error || "Xabar yuborilmadi");
+      refreshState();
+    }
+
+    function leaveRoomView() {
+      currentRoomId = "";
+      refreshState();
+    }
+
+    async function buyItem(item) {
+      const res = await apiPost("/api/shop/buy", { item });
+      if (!res.ok) return showToast(res.error || "Xarid amalga oshmadi");
+      showToast("Bajarildi!");
+      refreshState();
+    }
+
+    async function claimBonus(kind) {
+      const res = await apiPost("/api/bonus/claim", { kind });
+      if (!res.ok) return showToast(res.error || "Bonus olinmadi");
+      showToast(res.msg || "Bonus berildi!");
+      refreshState();
+    }
+
+    refreshState();
+    setInterval(refreshState, 2500);
+  </script>
+</body>
+</html>
