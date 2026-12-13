@@ -411,8 +411,11 @@
 
     const initData = tg ? (tg.initData || "") : "";
     const urlParams = new URLSearchParams(window.location.search);
-    const initialRoomParam = (urlParams.get("room") || "").trim().toUpperCase();
+    const telegramStartParam = tg && tg.initDataUnsafe ? (tg.initDataUnsafe.start_param || "") : "";
+    const startParamRoom = telegramStartParam.startsWith("room_") ? telegramStartParam.slice(5) : "";
+    const initialRoomParam = (urlParams.get("room") || startParamRoom || "").trim().toUpperCase();
     let currentRoomId = initialRoomParam;
+    let currentInviteLink = "";
     const groupId = urlParams.get("group_id");
     let latestState = null;
     let autoJoinAttemptedRoom = "";
@@ -590,10 +593,12 @@
       document.getElementById("roomTimerPill").textContent = room.rem_sec > 0 ? `⏳ ${room.rem_sec}s` : "⏸ Kutish";
       document.getElementById("roomStatusText").textContent =
         room.status === "lobby"
-          ? `Lobbi (${room.players.length} o‘yinchi). Kamida 2 kishi bilan boshlang.`
+          ? `Lobbi (${room.players.length} o‘yinchi). 5 daqiqa ichida kamida 2 kishi yig‘ilsa, o‘yin avtomatik boshlanadi.`
           : room.status === "playing"
             ? "O‘yin davom etmoqda!"
-            : "O‘yin yakunlandi.";
+            : room.status === "cancelled"
+              ? "Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi."
+              : "O‘yin yakunlandi.";
 
       const creatorBtns = document.getElementById("roomCreatorBtns");
       creatorBtns.innerHTML = "";
@@ -604,6 +609,10 @@
         if (room.status !== "finished") {
           creatorBtns.innerHTML += `<button class="danger" onclick="roomAction('end_room')">🛑 Yakunlash</button>`;
         }
+      }
+      if (room.status === "lobby") {
+        creatorBtns.innerHTML += `<button class="secondary" onclick="shareRoom()">📤 Taklif yuborish</button>`;
+        creatorBtns.innerHTML += `<button class="secondary" onclick="copyRoomLink()">🔗 Havolani nusxalash</button>`;
       }
       creatorBtns.innerHTML += `<button class="secondary" onclick="leaveRoomView()">🚪 Chiqish</button>`;
 
@@ -716,6 +725,7 @@
       const res = await apiPost("/api/room/create", { mode, gender, group_id: groupId });
       if (!res.ok) return showToast(res.error || "Xatolik");
       currentRoomId = res.room_id;
+      currentInviteLink = res.invite_link || "";
       autoJoinAttemptedRoom = res.room_id;
       showToast("Xona #" + res.room_id + " yaratildi!");
       refreshState();
@@ -731,6 +741,42 @@
       autoJoinAttemptedRoom = code;
       showToast("Xonaga qo‘shildingiz!");
       refreshState();
+    }
+
+    function getRoomInviteLink() {
+      if (currentInviteLink) return currentInviteLink;
+      const botUsername = latestState && latestState.bot_username;
+      if (!botUsername || !currentRoomId) return "";
+      return `https://t.me/${botUsername}?startapp=room_${currentRoomId}`;
+    }
+
+    async function copyRoomLink() {
+      const link = getRoomInviteLink();
+      if (!link) return showToast("Taklif havolasini olishning imkoni bo‘lmadi.");
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast("Xona havolasi nusxalandi!");
+      } catch (e) {
+        const field = document.createElement("textarea");
+        field.value = link;
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        showToast(copied ? "Xona havolasi nusxalandi!" : link);
+      }
+    }
+
+    function shareRoom() {
+      const link = getRoomInviteLink();
+      if (!link) return showToast("Taklif havolasini olishning imkoni bo‘lmadi.");
+      const text = `🎮 Men Kimman? o‘yiniga qo‘shiling! Xona kodi: ${currentRoomId}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank");
+      }
     }
 
     async function startRoom() {
@@ -794,6 +840,11 @@
       refreshState();
     }
 
+    refreshState();
+    setInterval(refreshState, 2500);
+  </script>
+</body>
+</html>
     refreshState();
     setInterval(refreshState, 2500);
   </script>
