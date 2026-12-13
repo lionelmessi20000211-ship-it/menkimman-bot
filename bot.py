@@ -3372,8 +3372,15 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
         group_title=group_title,
     )
     app_url = webapp_url_with_params(room_id=room_id, group_id=chat_id)
+    me = await bot.get_me()
+    bot_username = me.username or ""
+    startapp_url = f"https://t.me/{bot_username}?startapp=room_{room_id}" if bot_username else app_url
+    share_text = urllib.parse.quote(f"🎮 Men Kimman? o‘yiniga qo‘shiling! Xona kodi: {room_id}")
+    share_url = f"https://t.me/share/url?url={urllib.parse.quote(startapp_url)}&text={share_text}"
+
     go_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"🎮 Mini App’ga o‘tish (#{room_id})", web_app=WebAppInfo(url=app_url))]
+        [InlineKeyboardButton(text=f"🚀 Mini App’ga o‘tish (#{room_id})", url=startapp_url)],
+        [InlineKeyboardButton(text="📤 Taklif qilish", url=share_url)],
     ])
 
     await callback.message.edit_text(
