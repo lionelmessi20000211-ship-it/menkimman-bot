@@ -22,7 +22,7 @@ from aiogram.types import (
 # ================= KONFIGURATSIYA =================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
 OWNER_ID = int(os.getenv("OWNER_ID", "7564759333"))
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://178.62.249.106")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://178.62.249.106.sslip.io")
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
 
@@ -154,7 +154,7 @@ UZBEK_ROLES: list[tuple[str, str, str]] = [
     ("Abdulla Qodiriy", "O‘zbek romanchiligiga asos solgan buyuk yozuvchi.", "general"),
     ("Erkin Vohidov", "O‘zbekiston Qahramoni, mashhur shoir.", "general"),
     ("Abdulla Oripov", "O‘zbekiston Qahramoni, O‘zbekiston xalq shoiri.", "general"),
-    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
+    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik himoyachi.", "sport"),
     ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
     ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
     ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
@@ -501,7 +501,9 @@ async def resolve_display_name(uid_str: str) -> str:
     if username and not name.startswith("@"):
         return f"<b>{esc(name)}</b> (@{esc(username)})"
     return f"<b>{esc(name)}</b>"
-    GUIDE_TEXT = (
+
+
+GUIDE_TEXT = (
     "🎭 <b>«Men kimman?» o‘yin botiga xush kelibsiz!</b>\n\n"
     "📌 <b>O‘yin qanday o‘ynaladi?</b>\n"
     "1. O‘yin boshlanganda har bir ishtirokchiga <b>o‘zidan boshqa barchaning roli va qisqacha ta’rifi</b> ko‘rinadi. O‘z rolingizni faqat boshqalar biladi!\n"
@@ -587,6 +589,13 @@ def bonus_kb() -> InlineKeyboardMarkup:
 def continue_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="▶️ Continue", callback_data="admin_continue")]
+    ])
+
+
+def newgame_choice_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="👥 Guruhning o‘zida o‘ynash", callback_data="ng_choice:group")],
+        [InlineKeyboardButton(text="🎮 Mini App’da o‘ynash", callback_data="ng_choice:webapp")],
     ])
 
 
@@ -759,6 +768,65 @@ async def finalize_remaining_losers(chat_id: int | None, game: dict):
 
 
 # ================= MINI APP XONALAR TIZIMI =================
+def create_group_webapp_room(
+    creator_uid: int,
+    creator_name: str,
+    creator_username: str,
+    group_id: int,
+    group_title: str,
+) -> str:
+    room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
+    while room_id in rooms:
+        room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
+
+    rooms[room_id] = {
+        "room_id": room_id,
+        "creator_id": creator_uid,
+        "group_id": group_id,
+        "group_title": group_title,
+        "mode": "random",
+        "status": "lobby",
+        "phase": "lobby",
+        "players": {
+            creator_uid: {
+                "name": creator_name,
+                "username": creator_username,
+                "gender": "male",
+                "role": "",
+                "desc": "",
+                "hint": None,
+                "guessed": False,
+                "eliminated": False,
+                "missed_turns": 0,
+                "points": 0,
+                "trophies_delta": 0,
+                "diamonds_delta": 0,
+                "settled": False,
+            }
+        },
+        "order": [creator_uid],
+        "turn_idx": 0,
+        "turn_seq": 0,
+        "guessed_count": 0,
+        "current_question": None,
+        "guess_text": None,
+        "votes": {},
+        "deadline": 0,
+        "timer_task": None,
+        "chat": [
+            {
+                "id": 1,
+                "uid": None,
+                "name": "Tizim",
+                "text": f"🏠 {group_title} guruhi uchun #{room_id} xona ochildi! Barcha ishtirokchilar shu xonaga kiring.",
+                "kind": "system",
+                "ts": int(time.time()),
+            }
+        ],
+    }
+    return room_id
+
+
 def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str = "chat"):
     msgs = room.setdefault("chat", [])
     msgs.append({
@@ -2462,10 +2530,36 @@ async def cmd_newgame(message: Message):
     if old:
         cancel_timer(old)
 
-    games[message.chat.id] = {
+    await message.answer(
+        "🎮 <b>Qayerda o‘ynamoqchisiz?</b>\n\n"
+        "• <b>Guruhning o‘zida o‘ynash</b> — savol-javob va ovoz berish bevosita guruh chatida boradi.\n"
+        "• <b>Mini App’da o‘ynash</b> — hamma bitta umumiy xonaga o‘tib, Mini App ichida o‘ynaydi.",
+        reply_markup=newgame_choice_kb(),
+        parse_mode="HTML",
+    )
+
+
+@dp.callback_query(F.data == "ng_choice:group")
+async def on_ng_choice_group(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    chat_id = callback.message.chat.id
+    if not await is_group_admin(chat_id, callback.from_user.id):
+        await callback.answer("Faqat guruh adminlari tanlay oladi!", show_alert=True)
+        return
+
+    if not await check_bot_in_group(chat_id):
+        await callback.answer("Bot ushbu guruhda bo‘lishi shart!", show_alert=True)
+        return
+
+    old = games.pop(chat_id, None)
+    if old:
+        cancel_timer(old)
+
+    games[chat_id] = {
         "status": "selecting_mode",
         "mode": "random",
-        "chat_title": message.chat.title or "Guruh",
+        "chat_title": callback.message.chat.title or "Guruh",
         "players": {},
         "order": [],
         "turn_idx": 0,
@@ -2477,14 +2571,55 @@ async def cmd_newgame(message: Message):
         "votes": {},
         "poll_msg_id": None,
         "turn_msg_id": None,
-        "timer_task": None
+        "timer_task": None,
     }
-
-    await message.answer(
-        "🎮 <b>Yangi o‘yin uchun rejimni tanlang:</b>",
+    await callback.message.edit_text(
+        "🎲 <b>Guruhda o‘ynash uchun rejimni tanlang:</b>",
         reply_markup=mode_select_kb(),
-        parse_mode="HTML"
+        parse_mode="HTML",
     )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "ng_choice:webapp")
+async def on_ng_choice_webapp(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    chat_id = callback.message.chat.id
+    user = callback.from_user
+    if not await is_group_admin(chat_id, user.id):
+        await callback.answer("Faqat guruh adminlari tanlay oladi!", show_alert=True)
+        return
+
+    record_user(user.id, user.full_name, user.username)
+    record_group(chat_id)
+
+    old = games.pop(chat_id, None)
+    if old:
+        cancel_timer(old)
+
+    group_title = callback.message.chat.title or "Guruh"
+    room_id = create_group_webapp_room(
+        creator_uid=user.id,
+        creator_name=user.full_name,
+        creator_username=user.username or "",
+        group_id=chat_id,
+        group_title=group_title,
+    )
+    app_url = webapp_url_with_params(room_id=room_id, group_id=chat_id)
+    go_kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🎮 Mini App’ga o‘tish (#{room_id})", web_app=WebAppInfo(url=app_url))]
+    ])
+
+    await callback.message.edit_text(
+        f"🚀 <b>Hamma Mini App’ga o‘tsin!</b>\n\n"
+        f"🏠 Xona kodi: <code>{esc(room_id)}</code>\n"
+        f"👤 Xona yaratuvchisi: {mention(user.id, user.full_name)}\n\n"
+        f"Pastdagi tugmani bosib barcha ishtirokchilar shu xonaga kiring — o‘yin xona yaratuvchisi tomonidan Mini App ichida boshlanadi.",
+        reply_markup=go_kb,
+        parse_mode="HTML",
+    )
+    await callback.answer("Mini App xonasi yaratildi!")
 
 
 @dp.callback_query(F.data.startswith("select_mode:"))
@@ -2950,6 +3085,106 @@ async def on_any_vote(callback: CallbackQuery):
         await callback.answer("Ovoz berish faol emas.")
         return
 
+    phase = game["phase"]
+    if phase == "voting_question" and callback.data.startswith("vote:"):
+        choice = callback.data.split(":")[1]
+    elif phase == "voting_guess" and callback.data.startswith("gvote:"):
+        choice = callback.data.split(":")[1]
+    else:
+        await callback.answer("Bu ovoz berish allaqachon yakunlangan.")
+        return
+
+    voter_id = callback.from_user.id
+    if voter_id not in game["players"] or voter_id == current_player_id(game):
+        await callback.answer("Siz bu savol/taxminga ovoz bera olmaysiz!", show_alert=True)
+        return
+
+    upsert_profile(voter_id, callback.from_user.full_name, callback.from_user.username)
+    game["votes"][voter_id] = choice
+    await callback.answer("Ovozingiz qabul qilindi!")
+
+    if phase == "voting_question":
+        c1 = sum(1 for v in game["votes"].values() if v == "yes")
+        c2 = sum(1 for v in game["votes"].values() if v == "no")
+        kb = yes_no_kb(c1, c2)
+    else:
+        c1 = sum(1 for v in game["votes"].values() if v == "win")
+        c2 = sum(1 for v in game["votes"].values() if v == "lose")
+        kb = guessed_vote_kb(c1, c2)
+
+    expected = len(game["players"]) - 1
+    if len(game["votes"]) >= expected:
+        await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
+    else:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=kb)
+        except Exception:
+            pass
+
+
+@dp.callback_query(F.data == "finish_vote")
+async def on_finish_vote(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    game = games.get(chat_id)
+    if not game or not game["phase"].startswith("voting_"):
+        await callback.answer("Faol ovoz berish yo‘q.")
+        return
+
+    if not game["votes"]:
+        await callback.answer("Hali hech kim ovoz bermadi!", show_alert=True)
+        return
+
+    await callback.answer("Yakunlandi!")
+    await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
+
+
+@web.middleware
+async def cors_middleware(request: web.Request, handler):
+    if request.method == "OPTIONS":
+        resp = web.Response(status=200)
+    else:
+        resp = await handler(request)
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp
+
+
+async def start_web_server():
+    app = web.Application(middlewares=[cors_middleware])
+    app.router.add_get("/api/state", api_state)
+    app.router.add_post("/api/room/create", api_room_create)
+    app.router.add_post("/api/room/join", api_room_join)
+    app.router.add_post("/api/room/start", api_room_start)
+    app.router.add_post("/api/room/chat", api_room_chat)
+    app.router.add_post("/api/room/action", api_room_action)
+    app.router.add_post("/api/shop/buy", api_shop_buy)
+    app.router.add_post("/api/bonus/claim", api_bonus_claim)
+
+    if os.path.exists("index.html"):
+        async def serve_index(request: web.Request):
+            return web.FileResponse("index.html")
+        app.router.add_get("/", serve_index)
+        app.router.add_get("/app", serve_index)
+        app.router.add_get("/app/", serve_index)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, WEB_HOST, WEB_PORT)
+    await site.start()
+
+
+async def main():
+    try:
+        await bot.set_my_description(SHORT_BOT_DESCRIPTION)
+    except Exception:
+        pass
+    await start_web_server()
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
     phase = game["phase"]
     if phase == "voting_question" and callback.data.startswith("vote:"):
         choice = callback.data.split(":")[1]
