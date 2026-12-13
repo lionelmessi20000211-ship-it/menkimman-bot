@@ -19,7 +19,7 @@
       --gold: #f59e0b;
     }
 
-    * {
+    *, *::before, *::after {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
@@ -411,9 +411,12 @@
 
     const initData = tg ? (tg.initData || "") : "";
     const urlParams = new URLSearchParams(window.location.search);
-    let currentRoomId = (urlParams.get("room") || "").toUpperCase();
+    const initialRoomParam = (urlParams.get("room") || "").trim().toUpperCase();
+    let currentRoomId = initialRoomParam;
     const groupId = urlParams.get("group_id");
     let latestState = null;
+    let autoJoinAttemptedRoom = "";
+    let autoJoinInFlight = false;
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -457,12 +460,70 @@
       return res.json();
     }
 
+    async function autoJoinRoomIfNeeded(data) {
+      const targetRoom = (currentRoomId || initialRoomParam || "").trim().toUpperCase();
+      if (!targetRoom || !data.eligible || autoJoinInFlight) return false;
+      if (autoJoinAttemptedRoom === targetRoom && !data.room) return false;
+
+      const userId = data.user && data.user.id;
+      const alreadyInRoom = Boolean(
+        data.room &&
+        data.room.room_id === targetRoom &&
+        Array.isArray(data.room.players) &&
+        data.room.players.some(p => p.uid === userId)
+      );
+
+      if (alreadyInRoom) {
+        autoJoinAttemptedRoom = targetRoom;
+        return false;
+      }
+
+      if (data.room && data.room.room_id === targetRoom && data.room.status !== "lobby") {
+        autoJoinAttemptedRoom = targetRoom;
+        return false;
+      }
+
+      autoJoinInFlight = true;
+      autoJoinAttemptedRoom = targetRoom;
+      try {
+        const gender = document.getElementById("genderSelect")?.value || "male";
+        const res = await apiPost("/api/room/join", { room_id: targetRoom, gender });
+        if (res.ok && res.room) {
+          currentRoomId = targetRoom;
+          showToast(`Xona #${targetRoom} ga qo‘shildingiz!`);
+          return true;
+        }
+        if (res.error) {
+          showToast(res.error);
+        }
+      } catch (e) {
+        // Xatolik bo'lsa keyingi pollingda qayta urinmaslik uchun autoJoinAttemptedRoom saqlanadi
+      } finally {
+        autoJoinInFlight = false;
+      }
+      return false;
+    }
+
     async function refreshState() {
       const qs = new URLSearchParams();
       if (currentRoomId) qs.set("room", currentRoomId);
       if (groupId) qs.set("group_id", groupId);
       const data = await apiGet("/api/state?" + qs.toString());
       if (!data.ok) return;
+
+      const joinedNow = await autoJoinRoomIfNeeded(data);
+      if (joinedNow) {
+        const qs2 = new URLSearchParams();
+        if (currentRoomId) qs2.set("room", currentRoomId);
+        if (groupId) qs2.set("group_id", groupId);
+        const updated = await apiGet("/api/state?" + qs2.toString());
+        if (updated.ok) {
+          latestState = updated;
+          renderAll(updated);
+          return;
+        }
+      }
+
       latestState = data;
       renderAll(data);
     }
@@ -655,6 +716,7 @@
       const res = await apiPost("/api/room/create", { mode, gender, group_id: groupId });
       if (!res.ok) return showToast(res.error || "Xatolik");
       currentRoomId = res.room_id;
+      autoJoinAttemptedRoom = res.room_id;
       showToast("Xona #" + res.room_id + " yaratildi!");
       refreshState();
     }
@@ -666,6 +728,7 @@
       const res = await apiPost("/api/room/join", { room_id: code, gender });
       if (!res.ok) return showToast(res.error || "Xonaga kirib bo‘lmadi");
       currentRoomId = code;
+      autoJoinAttemptedRoom = code;
       showToast("Xonaga qo‘shildingiz!");
       refreshState();
     }
