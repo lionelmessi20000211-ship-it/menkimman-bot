@@ -1364,44 +1364,44 @@ def newgame_choice_kb() -> InlineKeyboardMarkup:
     ])
 
 
-def mode_select_kb() -> InlineKeyboardMarkup:
+def mode_select_kb(prefix: str = "select_mode") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="select_mode:random")],
+        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data=f"{prefix}:random")],
         [
-            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data="select_mode:uzbek"),
-            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data="select_mode:famous"),
+            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data=f"{prefix}:uzbek"),
+            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data=f"{prefix}:famous"),
         ],
         [
-            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data="select_mode:inanimate"),
-            InlineKeyboardButton(text="⚽ Futbol olami", callback_data="select_mode:football"),
+            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data=f"{prefix}:inanimate"),
+            InlineKeyboardButton(text="⚽ Futbol olami", callback_data=f"{prefix}:football"),
         ],
         [
-            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="select_mode:cartoon"),
-            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="select_mode:movies"),
+            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data=f"{prefix}:cartoon"),
+            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data=f"{prefix}:movies"),
         ],
         [
-            InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="select_mode:actors"),
-            InlineKeyboardButton(text="🤝 Real hayotda o‘ynash", callback_data="select_mode:reallife"),
+            InlineKeyboardButton(text="🌟 Aktyorlar", callback_data=f"{prefix}:actors"),
+            InlineKeyboardButton(text="🤝 Real hayotda o‘ynash", callback_data=f"{prefix}:reallife"),
         ],
     ])
 
 
-def reallife_pool_kb() -> InlineKeyboardMarkup:
+def reallife_pool_kb(prefix: str = "rl_pool") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data="rl_pool:random")],
+        [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data=f"{prefix}:random")],
         [
-            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data="rl_pool:uzbek"),
-            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data="rl_pool:famous"),
+            InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data=f"{prefix}:uzbek"),
+            InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data=f"{prefix}:famous"),
         ],
         [
-            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data="rl_pool:inanimate"),
-            InlineKeyboardButton(text="⚽ Futbol olami", callback_data="rl_pool:football"),
+            InlineKeyboardButton(text="📦 Jonsiz narsalar", callback_data=f"{prefix}:inanimate"),
+            InlineKeyboardButton(text="⚽ Futbol olami", callback_data=f"{prefix}:football"),
         ],
         [
-            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data="rl_pool:cartoon"),
-            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data="rl_pool:movies"),
+            InlineKeyboardButton(text="🧸 Multik qahramonlar", callback_data=f"{prefix}:cartoon"),
+            InlineKeyboardButton(text="🎬 Kino qahramonlari", callback_data=f"{prefix}:movies"),
         ],
-        [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data="rl_pool:actors")],
+        [InlineKeyboardButton(text="🌟 Aktyorlar", callback_data=f"{prefix}:actors")],
     ])
 
 
@@ -1539,6 +1539,7 @@ def create_group_webapp_room(
     creator_username: str,
     group_id: int,
     group_title: str,
+    mode: str = "random",
 ) -> str:
     room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
     while room_id in rooms:
@@ -1549,7 +1550,7 @@ def create_group_webapp_room(
         "creator_id": creator_uid,
         "group_id": group_id,
         "group_title": group_title,
-        "mode": "random",
+        "mode": mode if mode in MODE_POOLS else "random",
         "status": "lobby",
         "phase": "lobby",
         "players": {
@@ -1603,6 +1604,7 @@ def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str =
         "text": text,
         "kind": kind,
         "ts": int(time.time()),
+        "reactions": {},
     })
     if len(msgs) > 80:
         room["chat"] = msgs[-80:]
@@ -1872,7 +1874,17 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
         },
         "rem_sec": rem_sec,
         "players": players_list,
-        "chat": room.get("chat", [])[-50:],
+        "chat": [
+            {
+                **m,
+                "reaction_counts": {
+                    emoji: sum(1 for value in (m.get("reactions") or {}).values() if value == emoji)
+                    for emoji in set((m.get("reactions") or {}).values())
+                },
+                "my_reaction": (m.get("reactions") or {}).get(str(uid)),
+            }
+            for m in room.get("chat", [])[-50:]
+        ],
         "inventory": {
             "hints": inv.get("hints", 0),
             "rerolls": inv.get("rerolls", 0),
@@ -2271,6 +2283,34 @@ async def api_room_chat(request: web.Request) -> web.Response:
         if not room or uid not in room["players"]:
             return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
         add_room_chat(room, uid, room["players"][uid]["name"], text[:400], "chat")
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+async def api_room_chat_react(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+    uid = user["id"]
+    room_id = (body.get("room_id") or "").strip().upper()
+    message_id = body.get("message_id")
+    emoji = body.get("emoji")
+    allowed = {"👍", "❤️", "😂", "🔥", "😮", "👏", "😢", "🎉"}
+    if emoji not in allowed:
+        return web.json_response({"ok": False, "error": "Bu emoji qo‘llab-quvvatlanmaydi."}, status=400)
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or uid not in room.get("players", {}):
+            return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
+        msg = next((m for m in room.get("chat", []) if m.get("id") == message_id), None)
+        if not msg:
+            return web.json_response({"ok": False, "error": "Xabar topilmadi."}, status=404)
+        reactions = msg.setdefault("reactions", {})
+        key = str(uid)
+        if reactions.get(key) == emoji:
+            reactions.pop(key, None)
+        else:
+            reactions[key] = emoji
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
 
 
@@ -3398,6 +3438,20 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
     if old:
         cancel_timer(old)
 
+    await callback.message.edit_text(
+        "🎭 <b>Mini App o‘yini uchun rejimni tanlang:</b>\n\n"
+        "Tanlangan rejim barcha xona ishtirokchilariga qo‘llanadi.",
+        reply_markup=mode_select_kb("webapp_mode"),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+async def create_group_webapp_room_message(callback: CallbackQuery, mode: str):
+    if not callback.message or not callback.from_user:
+        return
+    chat_id = callback.message.chat.id
+    user = callback.from_user
     group_title = callback.message.chat.title or "Guruh"
     room_id = create_group_webapp_room(
         creator_uid=user.id,
@@ -3405,6 +3459,7 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
         creator_username=user.username or "",
         group_id=chat_id,
         group_title=group_title,
+        mode=mode,
     )
     app_url = webapp_url_with_params(room_id=room_id, group_id=chat_id)
     me = await bot.get_me()
@@ -3412,21 +3467,58 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
     startapp_url = f"https://t.me/{bot_username}?startapp=room_{room_id}" if bot_username else app_url
     share_text = urllib.parse.quote(f"🎮 Men Kimman? o‘yiniga qo‘shiling! Xona kodi: {room_id}")
     share_url = f"https://t.me/share/url?url={urllib.parse.quote(startapp_url)}&text={share_text}"
-
+    mode_title = MODE_POOLS.get(mode, ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
     go_kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🚀 Mini App’ga o‘tish (#{room_id})", url=startapp_url)],
         [InlineKeyboardButton(text="📤 Taklif qilish", url=share_url)],
     ])
-
     await callback.message.edit_text(
-        f"🚀 <b>Hamma Mini App’ga o‘tsin!</b>\n\n"
+        f"🚀 <b>Mini App xonasi tayyor!</b>\n\n"
         f"🏠 Xona kodi: <code>{esc(room_id)}</code>\n"
+        f"🎭 O‘yin turi: <b>{esc(mode_title)}</b>\n"
         f"👤 Xona yaratuvchisi: {mention(user.id, user.full_name)}\n\n"
-        f"Pastdagi tugmani bosib barcha ishtirokchilar shu xonaga kiring — o‘yin xona yaratuvchisi tomonidan Mini App ichida boshlanadi.",
+        "Hamma taklif havolasi orqali aynan shu xonaga qo‘shilsin.",
         reply_markup=go_kb,
         parse_mode="HTML",
     )
-    await callback.answer("Mini App xonasi yaratildi!")
+
+
+@dp.callback_query(F.data.startswith("webapp_mode:"))
+async def on_webapp_mode(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    if not await is_group_admin(callback.message.chat.id, callback.from_user.id):
+        await callback.answer("Faqat guruh adminlari tanlay oladi!", show_alert=True)
+        return
+    mode = callback.data.split(":", 1)[1]
+    if mode == "reallife":
+        await callback.message.edit_text(
+            "🤝 <b>Real hayot rejimi uchun mavzuni tanlang:</b>",
+            reply_markup=reallife_pool_kb("webapp_pool"),
+            parse_mode="HTML",
+        )
+        await callback.answer()
+        return
+    if mode not in MODE_POOLS:
+        await callback.answer("Noto‘g‘ri o‘yin turi.", show_alert=True)
+        return
+    await create_group_webapp_room_message(callback, mode)
+    await callback.answer("O‘yin turi tanlandi!")
+
+
+@dp.callback_query(F.data.startswith("webapp_pool:"))
+async def on_webapp_pool(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    if not await is_group_admin(callback.message.chat.id, callback.from_user.id):
+        await callback.answer("Faqat guruh adminlari tanlay oladi!", show_alert=True)
+        return
+    mode = callback.data.split(":", 1)[1]
+    if mode not in MODE_POOLS:
+        await callback.answer("Noto‘g‘ri mavzu.", show_alert=True)
+        return
+    await create_group_webapp_room_message(callback, mode)
+    await callback.answer("Mavzu tanlandi!")
 
 
 @dp.callback_query(F.data.startswith("select_mode:"))
@@ -3964,6 +4056,7 @@ async def start_web_server():
     app.router.add_post("/api/room/join", api_room_join)
     app.router.add_post("/api/room/start", api_room_start)
     app.router.add_post("/api/room/chat", api_room_chat)
+    app.router.add_post("/api/room/chat/react", api_room_chat_react)
     app.router.add_post("/api/room/action", api_room_action)
     app.router.add_post("/api/shop/buy", api_shop_buy)
     app.router.add_post("/api/bonus/claim", api_bonus_claim)
