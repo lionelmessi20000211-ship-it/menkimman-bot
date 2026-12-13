@@ -21,7 +21,7 @@ from aiogram.types import (
 
 # ================= KONFIGURATSIYA =================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
-OWNER_ID = int(os.getenv("OWNER_ID", "7564759333"))
+OWNER_ID = int(os.getenv("OWNER_ID", "7035865163"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://178.62.249.106.sslip.io")
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
