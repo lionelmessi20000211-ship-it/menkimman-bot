@@ -1,959 +1,201 @@
 import asyncio
+import hashlib
+import hmac
 import html
 import json
 import os
 import random
 import time
+import urllib.parse
+
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import (
-    Message,
     CallbackQuery,
-    InlineKeyboardMarkup,
     InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
 )
 
-# 1. @BotFather dan olingan tokenni shu yerga qo'ying
-BOT_TOKEN = "9172408177:AAFo5P6r0BySbH71ziWUh4-tL1GSL4o_xYw"
-CHANNEL_URL = "https://t.me/+BVCBcxFCg8MxZGEy"
-GROUP_URL = "https://t.me/menkimmanofficial"
+# ================= KONFIGURATSIYA =================
+BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+OWNER_ID = int(os.getenv("OWNER_ID", "7564759333"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://178.62.249.106")
+WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
+WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
 
-# A'zolikni tekshirish uchun asosiy kanal va guruh
-BONUS_CHANNEL_CHAT = "@menkimman1oyini"
-BONUS_GROUP_CHAT = "@menkimmanofficial"
-SUB_BONUS_DIAMONDS = 100
-DAILY_BONUS_DIAMONDS = 10
-DAILY_COOLDOWN_SEC = 24 * 3600
-
-# Faqat sizga ko'rinadigan statistika va cheksiz admin huquqi uchun Telegram ID ingiz
-OWNER_ID = 7035865163
-
+TURN_TIMEOUT = 40
+VOTE_TIMEOUT = 35
+MAX_MISSED_TURNS = 3
 STATS_FILE = "stats.json"
 
-# 2. O'yin vaqt chegaralari (soniyalarda)
-TURN_TIMEOUT = 40   # Savol yozish yoki "Javobni topdim" bosish vaqti
-VOTE_TIMEOUT = 20   # Guruhda ovoz berish vaqti
-MAX_MISSED_TURNS = 3
+GROUP_URL = "https://t.me/menkimmanofficial"
+BONUS_CHANNEL_CHAT = "@menkimman1oyini"
+BONUS_GROUP_CHAT = "@menkimmanofficial"
+SUB_BONUS_DIAMONDS = 50
+DAILY_BONUS_DIAMONDS = 20
+DAILY_COOLDOWN_SEC = 86400
 
-# Do'kon narxlari (Olmos - 💎)
-HINT_COST = 30
-REROLL_COST = 40
-DOUBLE_COST = 50
+HINT_COST = 15
+REROLL_COST = 20
+DOUBLE_COST = 25
 
 TITLES_CATALOG: list[tuple[str, str, int]] = [
-    ("title_experienced", "🥉 Tajribali o‘yinchi", 100),
-    ("title_detective", "🥈 Master Detektiv", 300),
-    ("title_legend", "🥇 Afsona (Legend)", 700),
-    ("title_vip", "👑 VIP Qirol / Qirolicha", 1500),
+    ("experienced", "🥉 Tajribali o‘yinchi", 100),
+    ("detective", "🥈 Master Detektiv", 300),
+    ("legend", "🥇 Afsona", 700),
+    ("vip", "👑 VIP Qirol / Qirolicha", 1500),
 ]
 
-# 3. Asosiy o'yin bazasi (Nomi, Qisqacha ta'rif, Toifa: "general" | "sport")
+# ================= ASOSIY ROLLAR BAZASI =================
 ROLES: list[tuple[str, str, str]] = [
-    # ================= 1. MULTIK QAHRAMONLARI =================
-    ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
-    ("Eshak (Shrek)", "Shrekning sergap va kulgili sadoqatli do‘sti.", "general"),
-    ("Malika Fiona", "Shrekning rafiqasi, kunduzi malika, kechasi yashil mahluq.", "general"),
-    ("Etik kiygan mushuk", "Qilichboz va ayyor mushuk (Shrek multfilmidan).", "general"),
-    ("Simba", "«Qirol Sher» multfilmidagi sher podshoh.", "general"),
-    ("Mufasa", "Simbaning otasi, donishmand sher qirol.", "general"),
-    ("Timon", "«Hakuna Matata» shiori bilan yashovchi quvnoq merkat.", "general"),
-    ("Pumba", "Timonning eng yaqin do‘sti bo‘lgan quvnoq to‘ng‘izcha.", "general"),
-    ("Elza (Muz yurak)", "Muz va qor kuchiga ega malika.", "general"),
-    ("Anna (Muz yurak)", "Elzaning quvnoq va jasur singlisi.", "general"),
-    ("Olaf (Qor odam)", "«Muz yurak» multfilmidagi quvnoq qor odam.", "general"),
-    ("Rapunsel", "Juda uzun tillarang sochli multfilm malikasi.", "general"),
-    ("Zolushka", "Sehrli billur tuflisi bilan mashhur ertak malikasi.", "general"),
-    ("Oppog‘oy", "Yetti gnom bilan yashagan mashhur ertak malikasi.", "general"),
-    ("Alovuddin", "Sehrli chiroq va uchuvchi gilam egasi.", "general"),
-    ("Jin (Alovuddin)", "Sehrli chiroqdan chiqadigan quvnoq va qudratli ruh.", "general"),
-    ("Moana", "Okean bo‘ylab sayohatga chiqqan jasur qiz.", "general"),
-    ("Tom (Tom va Jerri)", "Jerrini tuta olmaydigan mashhur kulrang mushuk.", "general"),
-    ("Jerri (Tom va Jerri)", "Tomni doim dog‘da qoldiradigan aqlli sichqoncha.", "general"),
-    ("Spanch Bob", "Dengiz ostida yashovchi sariq gubka.", "general"),
-    ("Mikki Maus", "Disney studiyasining eng mashhur sichqoncha qahramoni.", "general"),
-    ("Donald Dak", "Tez jahli chiqadigan mashhur oq o‘rdak.", "general"),
-    ("Skrudj Makdak", "Tilla tangalarga to‘la xazinasi bor juda boy o‘rdak.", "general"),
-    ("Vini Pux", "Asalni yaxshi ko‘radigan yumshoq ayiqcha.", "general"),
-    ("Po (Kung-fu Panda)", "Kung-fu ustasi bo‘lgan semiz va quvnoq panda.", "general"),
-    ("Usta Shifu", "Poni kung-fu‘ga o‘rgatgan ustoz.", "general"),
-    ("Usta Ugvey", "«Kung-fu Panda»dagi donishmand keksa toshbaqa.", "general"),
-    ("Tay Lung", "Usta Shifuning sobiq shogirdi, qamoqdan qochgan qudratli qor qoploni (1-qism yovuzi).", "general"),
-    ("Lord Shen", "To‘p qurollari yaratgan va pandalarga qarshi chiqqan ayyor oq tovus (2-qism yovuzi).", "general"),
-    ("General Kay", "Ruhlar olamidan qaytib, ustalarning chi kuchini o‘g‘irlagan yashil ko‘zli yovuz ho‘kiz (3-qism yovuzi).", "general"),
-    ("Chaqmoq Makvin", "«Tachki» multfilmidagi 95-raqamli poygachi mashina.", "general"),
-    ("Metr (Tachki)", "Makvinning sodiq evakuator do‘sti.", "general"),
-    ("Vudi (O‘yinchoqlar tarixi)", "Kovboy shlyapali o‘yinchoq yetakchi.", "general"),
-    ("Bazz Layter", "Kosmik reynjer o‘yinchog‘i.", "general"),
-    ("Nemo", "Okeanda yo‘qolib qolgan kichkina baliqcha.", "general"),
-    ("Remi (Ratatuy)", "Parijda oshpaz bo‘lishni orzu qilgan kalamush.", "general"),
-    ("Sher Aleks (Madagaskar)", "Nyu-York hayvonot bog‘ining yulduzi bo‘lgan sher.", "general"),
-    ("Zebra Marti", "Aleksning eng yaqin do‘sti bo‘lgan zebra.", "general"),
-    ("Begemot Gloriya", "«Madagaskar» multfilmidagi quvnoq begemot.", "general"),
-    ("Jirafa Melman", "«Madagaskar» multfilmidagi uzun bo‘yinli jirafa.", "general"),
-    ("Qirol Julian", "Lemurlar qiroli, raqsni yaxshi ko‘radigan qahramon.", "general"),
-    ("Sid (Muzlik davri)", "Gapdon va kulgili dangasa jonivor.", "general"),
-    ("Yong‘oqchi olmaxon Skrat", "Doim yong‘oq ortidan quvib yuradigan olmaxon.", "general"),
-    ("Minyon", "Sariq, kichkina va kulgili multfilm jonzoti.", "general"),
-    ("Masha (Masha va Ayiq)", "Ayiqqa tinchlik bermaydigan sho‘x qizaloq.", "general"),
-    ("Ayiq (Masha va Ayiq)", "Mashaning mehribon va sabrli do‘sti.", "general"),
-    ("Bo‘ri (Nu, pogodi!)", "Quyonni quvadigan mashhur multfilm qahramoni.", "general"),
-    ("Quyon (Nu, pogodi!)", "Bo‘ridan doim qochib qutuladigan mashhur multfilm qahramoni.", "general"),
-    ("Gargamel", "Smurflarni tutmoqchi bo‘ladigan kulgili va ayyor jodugar.", "general"),
-    ("Smurf ota", "Smurflar qishlog‘ining oqsoqol va donishmand rahbari.", "general"),
-    ("Sonik", "Yashin tezligida yuguradigan ko‘k tipratikan.", "general"),
-    ("Pikachu", "Elektr kuchiga ega eng mashhur sariq pokemon.", "general"),
-    ("Naruto", "Xokage bo‘lishni orzu qilgan mashhur anime ninja.", "general"),
-    ("Ben 10", "Sehrli soati orqali o‘zga sayyoraliklarga aylanadigan bola.", "general"),
-    ("Garfild", "Lazanyani yaxshi ko‘radigan dangasa sariq mushuk.", "general"),
-    ("Pinokkio (Buratino)", "Yolg‘on gapirsa burni uzayadigan yog‘och bola.", "general"),
-    ("Malefisenta", "Sehrli qora kuchga ega mashhur ertak yovuzi.", "general"),
-    ("Skar (Qirol Sher)", "Simbaning amakisi, taxtni tortib olmoqchi bo‘lgan ayyor sher.", "general"),
-
-    # ================= 2. KINO VA KOMIKS QAHRAMONLARI =================
-    ("O‘rgimchak odam", "Devorlarga tirmashadigan va to‘r otadigan mashhur superqahramon.", "general"),
-    ("Batman", "Ko‘rshapalak niqobli Gotem qahramoni.", "general"),
-    ("Joker", "Batmanning eng mashhur kulgili va xavfli dushmani.", "general"),
-    ("Supermen", "Ucha oladigan va lazer ko‘zli superqahramon.", "general"),
-    ("Mo‘jiza ayol (Wonder Woman)", "Kuchli va jasur superqahramon ayol.", "general"),
-    ("Flesh (The Flash)", "Yashin tezligida yugura oladigan superqahramon.", "general"),
-    ("Akvamen", "Dengizlar hukmdori bo‘lgan superqahramon.", "general"),
-    ("Temir odam (Iron Man)", "Maxsus temir kostyumli milliarder ixtirochi.", "general"),
-    ("Kapitan Amerika", "Qalqonli superaskar.", "general"),
-    ("Tor", "Molnir bolg‘asiga ega momaqaldiroq xudosi.", "general"),
-    ("Xalk", "Jahli chiqqanda ulkan yashil maxluqqa aylanadigan qahramon.", "general"),
-    ("Qora beva (Black Widow)", "Mohir josus va jangchi ayol.", "general"),
-    ("Tanos", "Cheksizlik toshlarini yig‘moqchi bo‘lgan ulkan yovuz qahramon.", "general"),
-    ("Venom", "O‘tkir tishli va qora simbiot bilan birlashgan qahramon.", "general"),
-    ("Doktor Strenj", "Sehr va mistik kuchlarga ega qahramon.", "general"),
-    ("Qora pantera", "Vakanda qiroli va superqahramon.", "general"),
-    ("Rosomaxa (Wolverine)", "Temir tirnoqlarga ega mashhur qahramon.", "general"),
+    ("Sherlok Xolms", "Mantiq va kuzatuv bilan sirlarni ochuvchi mashhur izquvar.", "general"),
     ("Garri Potter", "Peshonasida chaqmoq chandig‘i bor yosh sehrgar.", "general"),
-    ("Germiona Greynjer", "Xogvartsning eng bilimdon va aqlli o‘quvchisi.", "general"),
-    ("Ron Uizli", "Garri Potterning eng yaqin do‘sti.", "general"),
-    ("Albus Dambldor", "Xogvartsning donishmand direktori.", "general"),
-    ("Lord Voldemort", "Garri Potterning asosiy yovuz dushmani.", "general"),
-    ("Merlin", "Buyuk afsonaviy sehrgar, Qirol Arturning ustozi.", "general"),
-    ("Qirol Artur", "Ekskalibur qilichi va Davra stoli ritsarlari afsonaviy qiroli.", "general"),
-    ("Kapitan Jek Chittak", "«Karib dengizi qaroqchilari»dagi mashhur kapitan.", "general"),
-    ("Terminator", "Kelajakdan kelgan temir robot («I’ll be back»).", "general"),
-    ("Jeyms Bond (007)", "Eng mashhur maxfiy agent.", "general"),
-    ("Sherlok Xolms", "Mantiq bilan jinoyatlarni ochuvchi mashhur izquvar.", "general"),
-    ("Jek (Titanik)", "«Titanik» kemasidagi mashhur yosh yigit.", "general"),
-    ("Rouz (Titanik)", "«Titanik» kemasidagi boy oila qizi.", "general"),
-    ("Mister Bin", "Kamgap, ammo kulgili vaziyatlarga tushadigan komik qahramon.", "general"),
-    ("Kevin (Uyda yolg‘iz)", "Uyda yolg‘iz qolib o‘g‘rilarga tuzoq qo‘ygan bolakay.", "general"),
-    ("Villi Vonka", "Sehrli shokolad fabrikasi egasi.", "general"),
-    ("Neo (Matritsa)", "«Matritsa» filmidagi bosh qahramon.", "general"),
-    ("Jon Uik", "Mashhur jangari film qahramoni.", "general"),
-    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni (serial/tarix).", "general"),
-    ("Xurram Sulton", "Usmonli imperiyasining mashhur malikasi, Sulton Sulaymonning rafiqasi.", "general"),
-
-    # ================= 3. MASHHUR SHAXSLAR VA AKTYORLAR =================
-    ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
+    ("Temir odam (Iron Man)", "Maxsus temir kostyumli milliarder ixtirochi superqahramon.", "general"),
+    ("O‘rgimchak odam (Spider-Man)", "Devorlarga tirmashadigan va to‘r otadigan superqahramon.", "general"),
+    ("Betmen (Batman)", "Ko‘rshapalak niqobli Gotem qahramoni.", "general"),
+    ("Jek Vorobyov (Jack Sparrow)", "«Karib dengizi qaroqchilari»dagi mashhur kapitan.", "general"),
+    ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
+    ("Po", "«Kung Fu Panda» multfilmidagi kung-fu ustasi bo‘lgan quvnoq panda.", "general"),
+    ("Elsa", "Muz va qor kuchiga ega malika («Frozen» multfilmidan).", "general"),
+    ("Mikki Maus", "Disney studiyasining eng mashhur sichqoncha qahramoni.", "general"),
+    ("Tom", "Jerrini tuta olmaydigan mashhur kulrang mushuk.", "general"),
+    ("Jerry", "Tomni doim dog‘da qoldiradigan aqlli sichqoncha.", "general"),
+    ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
+    ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
     ("Alisher Navoiy", "Buyuk o‘zbek shoiri va mutafakkiri.", "general"),
-    ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
-    ("Mirzo Ulug‘bek", "Buyuk astronom va olim.", "general"),
-    ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
-    ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
-    ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
-    ("Chingizxon", "Mo‘g‘ul imperiyasi asoschisi.", "general"),
-    ("Aleksandr Makedonskiy (Iskandar Zulqarnayn)", "Dunyoning katta qismini zabt etgan mashhur yunon sarkardasi.", "general"),
-    ("Yuliy Sezar", "Qadimgi Rimning eng mashhur sarkardasi va hukmdori.", "general"),
-    ("Avraam Linkoln", "AQShda qullikni bekor qilgan mashhur prezident.", "general"),
-    ("Jorj Vashington", "AQShning birinchi prezidenti.", "general"),
-    ("Mahatma Gandi", "Hindiston mustaqilligi uchun tinch yo‘l bilan kurashgan yetakchi.", "general"),
-    ("Arximed", "«Evrika!» deya mashhur bo‘lgan qadimgi yunon olimi.", "general"),
-    ("Kristofor Kolumb", "Amerikani kashf etgan mashhur dengiz sayyohi.", "general"),
-    ("Napoleon Bonapart", "Mashhur fransuz imperatori va sarkardasi.", "general"),
-    ("Adolf Gitler", "Ikkinchi jahon urushi davridagi Germaniya rahbari.", "general"),
-    ("Kleopatra", "Qadimgi Misrning mashhur malikasi.", "general"),
-    ("Ilon Mask", "Tesla, SpaceX va X rahbari, mashhur milliarder.", "general"),
-    ("Bill Geyts", "Microsoft asoschisi.", "general"),
-    ("Stiv Jobs", "Apple va iPhone yaratuvchisi.", "general"),
-    ("Mark Tsukerberg", "Facebook va Instagram rahbari.", "general"),
-    ("Pavel Durov", "Telegram messenjeri asoschisi.", "general"),
-    ("Albert Eynshteyn", "Mashhur fizik olim.", "general"),
-    ("Isroil Nyuton", "Tortishish qonunini ochgan buyuk olim.", "general"),
-    ("Nikola Tesla", "Elektr sohasidagi mashhur ixtirochi.", "general"),
-    ("Leonardo da Vinchi", "«Mona Liza»ni chizgan buyuk rassom va ixtirochi.", "general"),
-    ("Yuriy Gagarin", "Koinotga uchgan birinchi inson.", "general"),
-    ("Maykl Jekson", "«Pop qiroli» deb tanilgan afsonaviy qo‘shiqchi.", "general"),
-    ("Teylor Svift", "Dunyoning eng mashhur zamonaviy pop qo‘shiqchilaridan biri.", "general"),
-    ("Shakira", "Mashhur kolumbiyalik qo‘shiqchi.", "general"),
-    ("Eminem", "Eng mashhur reper va qo‘shiqchi.", "general"),
-    ("Robert Dauni (kichik)", "«Temir odam» va «Sherlok Xolms» rollari bilan mashhur aktyor.", "general"),
-    ("Leonardo Di Kaprio", "«Titanik» yulduzi bo‘lgan mashhur aktyor.", "general"),
-    ("Jonni Depp", "Jek Chittak rolini o‘ynagan mashhur aktyor.", "general"),
-    ("Tom Kruz", "«Uddalab bo‘lmas topshiriq» filmlari yulduzi.", "general"),
-    ("Uill Smit", "«Erkaklar qora libosda» va mashhur filmlar aktyori.", "general"),
-    ("Bred Pitt", "«Troya» va «Jang klubi» filmlari yulduzi.", "general"),
-    ("Tom Xolland", "Zamonaviy mashhur yosh aktyor.", "general"),
-    ("Zendaya", "Zamonaviy mashhur yosh aktrisa.", "general"),
-    ("Jeki Chan", "Kulgili jangovar filmlar va tryuklar ustasi.", "general"),
-    ("Bryus Li", "Kung-fu filmlarining afsonaviy yulduzi.", "general"),
-    ("Dueyn Jonson (Skala)", "«Forsaj» va sarguzasht filmlar yulduzi.", "general"),
-    ("Charli Chaplin", "Ovozsiz kino davrining buyuk komik aktyori.", "general"),
-    ("Anjelina Joli", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Shohrux Xon", "Bollivudning «Qiroli» deb ataladigan mashhur hind aktyori.", "general"),
-    ("Burak O‘zchivit", "Turk seriallari orqali juda mashhur bo‘lgan aktyor.", "general"),
-    ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
-    ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
-    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Hojiboy Tojiboyev", "Mashhur o‘zbek so‘z ustasi va qiziqchisi.", "general"),
-    ("Sherali Jo‘rayev", "Afsonaviy o‘zbek hofizi va qo‘shiqchisi («Karvon», «O‘zbegim»).", "general"),
-    ("Yulduz Usmonova", "O‘zbekiston xalq artisti, eng mashhur estrada qo‘shiqchilaridan biri.", "general"),
-    ("Ozodbek Nazarbekov", "Mashhur o‘zbek qo‘shiqchisi va san’at arbobi.", "general"),
-    ("Shohruhxon", "Mashhur o‘zbek estrada qo‘shiqchisi va aktyori.", "general"),
-    ("Ulug‘bek Rahmatullayev", "Ko‘plab xit qo‘shiqlar ijrochisi bo‘lgan mashhur xonanda.", "general"),
-    ("Rayhon", "Mashhur o‘zbek estrada xonandasi.", "general"),
-    ("Munisa Rizayeva", "Mashhur o‘zbek estrada qo‘shiqchisi.", "general"),
-    ("Botir Qodirov", "Ta’sirli qo‘shiqlari bilan tanilgan o‘zbek xonandasi.", "general"),
-    ("Hamdam Sobirov", "Zamonaviy o‘zbek xit qo‘shiqlarining mashhur ijrochisi.", "general"),
-    ("Jaloliddin Ahmadaliyev", "Xalq orasida juda mashhur bo‘lgan o‘zbek qo‘shiqchisi.", "general"),
-    ("Konsta", "Mashhur o‘zbek rep ijrochisi.", "general"),
-    ("Shoxrux (Repper)", "O‘zbek rep olamining eng taniqli ijrochilaridan biri.", "general"),
-    ("MrBeast", "Ulkan budjetli, qimmatbaho va g‘alati chaqiruv videolar bilan mashhur youtuber.", "general"),
-    ("Khaby Lame", "Hech gapirmasdan, kulgili mimika bilan murakkab ishlarni soddalashtirib ko‘rsatadigan mashhur ijodkor.", "general"),
-    ("IShowSpeed", "Juda hissiyotli reaksiyalari va futbolga muhabbati bilan mashhur strimer.", "general"),
-
-    # ================= 4. KUNDALIK NARSALAR VA BUYUMLAR =================
-    ("Smartfon (Telefon)", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
-    ("Noutbuk", "Olib yurishga qulay shaxsiy kompyuter.", "general"),
-    ("Televizor", "Kino, futbol va ko‘rsatuvlar ko‘riladigan ekranli qurilma.", "general"),
-    ("Muzlatkich (Xolodilnik)", "Oziq-ovqatlarni sovuq holda saqlaydigan oshxona texnikasi.", "general"),
-    ("Kir yuvish mashinasi", "Kiyimlarni avtomatik yuvib beradigan maishiy texnika.", "general"),
-    ("Changyutkich", "Uydagi chang va kirlarni tortib tozalaydigan qurilma.", "general"),
-    ("Konditsioner", "Xona havosini sovitadigan yoki isitadigan qurilma.", "general"),
-    ("Dazmol", "G‘ijimlangan kiyimlarni tekislaydigan maishiy buyum.", "general"),
-    ("Choynak", "Choy damlanadigan yoki suv qaynatiladigan idish.", "general"),
-    ("Qozon", "Osh va turli ovqatlar pishiriladigan katta idish.", "general"),
-    ("O‘zbek oshi (Palov)", "O‘zbekistonning eng mashhur milliy taomi.", "general"),
-    ("Somsa", "Tandirda pishiriladigan mazali xamirli taom.", "general"),
-    ("Shashlik", "Ko‘mir cho‘g‘ida pishiriladigan mazali kabob.", "general"),
-    ("Kofe (Qahva)", "Ertalab ko‘pchilik ichadigan tetiklantiruvchi issiq ichimlik.", "general"),
-    ("Muzqaymoq", "Issiq kunda hamma yaxshi ko‘radigan sovuq shirinlik.", "general"),
-    ("Shokolad", "Kakaodan tayyorlanadigan eng mashhur shirinlik.", "general"),
-    ("Pitsa", "Pishloqli dumaloq mashhur taom.", "general"),
-    ("Burger", "Ikki bulochka orasiga kotlet solib tayyorlanadigan taom.", "general"),
-    ("Tarvuz", "Yozda pishadigan, ichi qizil va suvli katta poliz ekini.", "general"),
-    ("Banan", "Sariq po‘stloqli shirin tropik meva.", "general"),
-    ("Samolyot", "Osmonda uchadigan tezkor yo‘lovchi transporti.", "general"),
-    ("Poyezd", "Temir yo‘lda yuradigan uzun transport.", "general"),
-    ("Avtomobil (Mashina)", "To‘rt g‘ildirakli eng keng tarqalgan transport vositasi.", "general"),
-    ("Velosiped", "Ikki g‘ildirakli, pedal bosib haydaladigan transport.", "general"),
-    ("Metro", "Yer ostida harakatlanadigan tezkor shahar poyezdi.", "general"),
-    ("Kema", "Dengiz va okeanlarda suzadigan ulkan transport.", "general"),
-    ("Gitara", "Torli mashhur musiqa asbobi.", "general"),
-    ("Pianino", "Oq va qora klavishli musiqa asbobi.", "general"),
-    ("Quloqchin (Naushnik)", "Musiqa eshitish uchun quloqqa taqiladigan qurilma.", "general"),
-    ("Fotoapparat", "Rasmga oladigan qurilma.", "general"),
-    ("Shaxmat", "64 katakli taxtada o‘ynaladigan aql o‘yini.", "general"),
-    ("Futbol to‘pi", "Oyoq bilan tepib o‘ynaladigan dumaloq sport to‘pi.", "general"),
-    ("Krossovka", "Sport va kundalik kiyish uchun qulay oyoq kiyim.", "general"),
-    ("Qo‘l soati", "Vaqtni ko‘rsatadigan, bilakka taqiladigan buyum.", "general"),
-    ("Quyosh ko‘zoynagi", "Ko‘zni quyosh nuridan himoya qiladigan aksessuar.", "general"),
-    ("Soyabon (Zontik)", "Yomg‘ir va qordan saqlaydigan ochilib-yopiladigan buyum.", "general"),
-    ("Kalit", "Eshik va qulflarni ochadigan metall buyum.", "general"),
-    ("Ko‘zgu (Oyna)", "O‘z aksingizni ko‘rsatadigan shisha buyum.", "general"),
-    ("Yostiq", "Uxlaganda bosh ostiga qo‘yiladigan yumshoq buyum.", "general"),
+    ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
+    ("Smartfon", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
     ("Kitob", "O‘qish va bilim olish uchun sahifalardan iborat buyum.", "general"),
-    ("Ruchka", "Qog‘ozga yozish uchun ishlatiladigan qurol.", "general"),
-    ("Qaychi", "Qog‘oz yoki mato kesadigan ikki tig‘li asbob.", "general"),
-    ("Tish cho‘tkasi", "Har kuni ertalab va kechqurun tish tozalaydigan buyum.", "general"),
-    ("Sovun", "Qo‘l va yuz yuvish uchun ko‘piradigan vosita.", "general"),
-    ("Sumka (Ryukzak)", "Narsalar va kitoblarni solib yuradigan buyum.", "general"),
-    ("Hamyon (Koshelyok)", "Pul va bank kartalari solinadigan kichik buyum.", "general"),
-    ("Pasport", "Inson shaxsini tasdiqlovchi asosiy hujjat.", "general"),
+]
 
-    # ================= MASHHUR FUTBOL KLUBLARI =================
-    ("Real Madrid", "Ispaniyaning eng ko‘p Chempionlar ligasini yutgan qirollik futbol klubi.", "general"),
-    ("Barselona", "Mashhur ispan futbol klubi («Barsa»).", "general"),
-    ("Manchester Yunayted", "Angliyaning eng mashhur va titulli futbol klublaridan biri.", "general"),
-    ("Manchester Siti", "Angliya futbolining yetakchi zamonaviy klublaridan biri.", "general"),
-    ("Liverpul", "«You’ll Never Walk Alone» madhiyasi bilan mashhur ingliz klubi.", "general"),
-    ("Bavariya (Bayern Munich)", "Germaniyaning eng mashhur va kuchli futbol klubi.", "general"),
-    ("PSJ (Paris Saint-Germain)", "Fransiyaning eng mashhur futbol klublaridan biri.", "general"),
-    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan mashhur futbol klubi.", "general"),
-
-    # ================= 5. ENG MASHHUR SPORTCHILAR (FAQAT O'G'IL BOLALARGA) =================
+# ================= FUTBOL OLAMI =================
+FOOTBALL_ROLES: list[tuple[str, str, str]] = [
     ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy argentinalik futbolchi.", "sport"),
     ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
-    ("Neymar", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
-    ("Kilian Mbappe", "Tezligi va gollari bilan mashhur fransuz futbolchisi.", "sport"),
-    ("Erling Xoland", "Sermahsul to‘purarligi bilan mashhur norvegiyalik futbolchi.", "sport"),
-    ("Zinedin Zidan", "Afsonaviy fransuz futbolchisi va murabbiyi.", "sport"),
-    ("Ronaldinyo", "Tabassumi va ajoyib fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
-    ("Pele", "Uch karra jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
-    ("Diego Maradona", "Afsonaviy argentinalik futbolchi.", "sport"),
-    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
-    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
-    ("Maykl Jordan", "Basketbol tarixidagi eng buyuk o‘yinchi.", "sport"),
-    ("LeBron Jeyms", "NBA tarixidagi eng mashhur basketbolchilardan biri.", "sport"),
-    ("Muhammad Ali", "Boks tarixidagi eng mashhur afsonaviy bokschi.", "sport"),
-    ("Mayk Tayson", "Eng mashhur og‘ir vaznli bokschilardan biri.", "sport"),
-    ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
-    ("Xabib Nurmagomedov", "Mag‘lubiyatsiz eng mashhur MMA chempioni.", "sport"),
-    ("Konor Makgregor", "MMA olamidagi eng mashhur jangchilardan biri.", "sport"),
-    ("Useyn Bolt", "Dunyoning eng tez yuguruvchi sprinteri.", "sport"),
-    ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
-]
-
-# ================= FUTBOL OLAMI (226 TA ROL) =================
-FOOTBALL_ROLES: list[tuple[str, str, str]] = [
-    ("Lionel Messi", "8 karra «Oltin to‘p» sohibi, jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
-    ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
-    ("Neymar", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
-    ("Kilian Mbappe", "Tezligi va sermahsulligi bilan mashhur fransuz hujumchisi.", "sport"),
-    ("Erling Xoland", "Norvegiyalik gol mashinasi, kuchli markaziy hujumchi.", "sport"),
-    ("Karim Benzema", "«Oltin to‘p» sohibi bo‘lgan fransuz hujumchisi.", "sport"),
+    ("Kylian Mbappe", "Tezkor fransiyalik hujumchi.", "sport"),
+    ("Erling Haaland", "Norvegiyalik kuchli va sermahsul hujumchi.", "sport"),
+    ("Neymar Jr.", "Texnikasi va fintlari bilan mashhur braziliyalik futbolchi.", "sport"),
+    ("Kevin De Bruyne", "Ajoyib uzatmalari bilan mashhur belgiyalik yarimhimoyachi.", "sport"),
     ("Luka Modrich", "«Oltin to‘p» sohibi bo‘lgan xorvatiyalik yarimhimoyachi.", "sport"),
-    ("Kevin De Bryuyne", "Ajoyib paslari bilan mashhur belgiyalik yarimhimoyachi.", "sport"),
-    ("Muhammad Saloh", "Misrlik tezkor va sermahsul vinger.", "sport"),
-    ("Vinisius Junior", "Braziliyalik tezkor va texnik vinger.", "sport"),
-    ("Jud Bellingem", "Angliyalik yulduz yarimhimoyachi.", "sport"),
-    ("Lamin Yamal", "Ispaniyalik yosh vunderkind vinger.", "sport"),
-    ("Pedri", "Ispaniyalik ijodkor yarimhimoyachi.", "sport"),
-    ("Gavi", "Jangovar ispaniyalik yarimhimoyachi.", "sport"),
-    ("Rodri", "«Oltin to‘p» sohibi bo‘lgan ispaniyalik tayanch yarimhimoyachi.", "sport"),
-    ("Bukayo Saka", "Angliyalik chapaqay vinger.", "sport"),
-    ("Fil Foden", "Angliyalik texnik yarimhimoyachi va vinger.", "sport"),
-    ("Harri Keyn", "Angliya terma jamoasi va «Bavariya» to‘purari.", "sport"),
-    ("Robert Levandovski", "Polshalik sermahsul markaziy hujumchi.", "sport"),
-    ("Antuan Grizmann", "Fransuz hujumkor yarimhimoyachisi va hujumchi.", "sport"),
-    ("Zinedin Zidan", "Jahon chempioni va Chempionlar ligasi afsonasi.", "sport"),
-    ("Ronaldinyo", "Tabassumi va fintlari bilan futbolni sevdirgan braziliyalik afsona.", "sport"),
-    ("Ronaldo Nazario", "«So‘yloq» lakabli afsonaviy braziliyalik hujumchi.", "sport"),
-    ("Pele", "Uch karra jahon chempioni bo‘lgan futbol qiroli.", "sport"),
-    ("Diego Maradona", "Afsonaviy argentinalik futbolchi.", "sport"),
-    ("Johan Kroyff", "Total futbol g‘oyasining ramzi bo‘lgan niderlandiyalik afsona.", "sport"),
-    ("Andres Inesta", "2010-yilgi JCh finalidagi oltin gol muallifi, ispaniyalik afsona.", "sport"),
-    ("Xavi Ernandes", "Tiki-taka davrining buyuk dirijyori.", "sport"),
-    ("Serxio Buskets", "Mashhur ispaniyalik tayanch yarimhimoyachi.", "sport"),
-    ("Karles Puyol", "«Barselona»ning sadoqatli va jasur sardori.", "sport"),
-    ("Jerar Pike", "Ispaniyalik markaziy himoyachi.", "sport"),
-    ("Serxio Ramos", "Mashhur ispaniyalik markaziy himoyachi va sardor.", "sport"),
-    ("Marselo", "Braziliyalik hujumkor chap qanot himoyachisi.", "sport"),
-    ("Dani Karvaxal", "Ispaniyalik tajribali o‘ng qanot himoyachisi.", "sport"),
-    ("Toni Kroos", "Aniqlik ustasi bo‘lgan nemis yarimhimoyachisi.", "sport"),
-    ("Mesut O‘zil", "Ajoyib paslari bilan tanilgan nemis yarimhimoyachisi.", "sport"),
-    ("Tomas Myuller", "«Bavariya» va Germaniya termasining tajribali hujumkor o‘yinchisi.", "sport"),
-    ("Manuel Noyer", "Sweeper-keeper uslubini yaratgan afsonaviy darvozabon.", "sport"),
-    ("Iker Kasilyas", "Jahon va Yevropa chempioni bo‘lgan ispaniyalik darvozabon.", "sport"),
-    ("Janluidji Buffon", "Italiyalik afsonaviy darvozabon.", "sport"),
-    ("Tibo Kurtua", "Belgiyalik baland bo‘yli darvozabon.", "sport"),
-    ("Alisson Bekker", "Braziliyalik mahoratli darvozabon.", "sport"),
-    ("Ederson", "Oyoqda ajoyib o‘ynaydigan braziliyalik darvozabon.", "sport"),
-    ("Emiliano Martines", "Argentina bilan jahon chempioni bo‘lgan darvozabon.", "sport"),
-    ("David De Xea", "Ispaniyalik mashhur darvozabon.", "sport"),
-    ("Petr Chex", "Shlem bilan o‘ynagan mashhur chexiyalik darvozabon.", "sport"),
-    ("Oliver Kan", "Nemis futbolining afsonaviy darvozaboni.", "sport"),
-    ("Lev Yashin", "«Oltin to‘p» yutgan yagona darvozabon.", "sport"),
-    ("Kaka", "2007-yilgi «Oltin to‘p» sohibi bo‘lgan braziliyalik futbolchi.", "sport"),
-    ("Rivaldo", "Braziliyalik chapaqay yulduz futbolchi.", "sport"),
-    ("Romario", "1000 dan ortiq gol urganini aytgan braziliyalik hujumchi.", "sport"),
-    ("Roberto Karlos", "Kuchli jarima zarbalari bilan mashhur braziliyalik himoyachi.", "sport"),
-    ("Kafu", "Ikki karra jahon chempioni bo‘lgan braziliyalik o‘ng qanot himoyachisi.", "sport"),
-    ("Paolo Maldini", "«Milan» va Italiya termasining buyuk himoyachisi.", "sport"),
-    ("Alessandro Nesta", "Italiyalik klassik markaziy himoyachi.", "sport"),
-    ("Fabio Kannavaro", "Himoyachi bo‘la turib «Oltin to‘p» yutgan italiyalik.", "sport"),
-    ("Andrea Pirlo", "Italiyalik maydon dirijyori, jarima zarbalari ustasi.", "sport"),
-    ("Franchesko Totti", "«Roma»ning umrbod sodiq afsonasi.", "sport"),
-    ("Alessandro Del Pyero", "«Yuventus»ning afsonaviy hujumchisi.", "sport"),
-    ("Roberto Badjo", "Italiyalik mashhur futbolchi.", "sport"),
-    ("Jorj Vea", "«Oltin to‘p» yutgan liberiyalik futbolchi.", "sport"),
-    ("Didye Drogba", "«Chelsi» va Kot-d’Ivuar afsonasi.", "sport"),
-    ("Samuel Eto’O", "Kamerunlik mashhur hujumchi.", "sport"),
-    ("Sadio Mane", "Senegallik tezkor vinger.", "sport"),
-    ("Riyad Mahrez", "Jazoirlik texnik vinger.", "sport"),
-    ("Ashraf Hakimi", "Marokashlik tezkor o‘ng qanot himoyachisi.", "sport"),
-    ("Ngolo Kante", "Charchamaydigan fransiyalik tayanch yarimhimoyachi.", "sport"),
-    ("Pol Pogba", "Fransiyalik mashhur yarimhimoyachi.", "sport"),
-    ("Tyerri Anri", "«Arsenal» va Fransiya termasining afsonaviy hujumchisi.", "sport"),
-    ("Patrik Vieyra", "Fransiyalik sobiq yarimhimoyachi.", "sport"),
-    ("Frank Riberi", "Fransiyalik tezkor va texnik vinger.", "sport"),
-    ("Aryen Robben", "O‘ng qanotdan markazga kirib zarba berishi bilan mashhur niderlandiyalik.", "sport"),
-    ("Robin van Persi", "Niderlandiyalik mashhur hujumchi.", "sport"),
-    ("Dennis Bergkamp", "Niderlandiyalik texnik hujumchi.", "sport"),
-    ("Ruud Gullit", "Niderlandiyalik afsonaviy futbolchi.", "sport"),
-    ("Marko van Basten", "Uch karra «Oltin to‘p» sohibi bo‘lgan niderlandiyalik hujumchi.", "sport"),
-    ("Virdjil van Deyk", "Niderlandiyalik kuchli markaziy himoyachi.", "sport"),
-    ("Frenki de Yong", "Niderlandiyalik yarimhimoyachi.", "sport"),
-    ("Devid Bekhem", "Jarima zarbalari va uzatmalari bilan mashhur ingliz futbolchisi.", "sport"),
-    ("Ueyn Runi", "«Manchester Yunayted» va Angliya termasi to‘purari.", "sport"),
-    ("Stiven Jerrard", "«Liverpul»ning afsonaviy sardori.", "sport"),
-    ("Frenk Lempard", "«Chelsi»ning eng sermahsul yarimhimoyachilaridan biri.", "sport"),
-    ("Pol Skoulz", "«Manchester Yunayted»ning mashhur yarimhimoyachisi.", "sport"),
-    ("Rayn Giggz", "«Manchester Yunayted» safida eng ko‘p o‘yin o‘tkazgan futbolchi.", "sport"),
-    ("Rio Ferdinand", "Angliyalik mashhur markaziy himoyachi.", "sport"),
-    ("Jon Terri", "«Chelsi»ning sobiq sardori va markaziy himoyachisi.", "sport"),
-    ("Garet Beyl", "Uelslik tezkor vinger, final gollari muallifi.", "sport"),
-    ("Luka Suarres / Luis Suares", "Urugvaylik sermahsul hujumchi.", "sport"),
-    ("Edinson Kavani", "Urugvaylik hujumchi.", "sport"),
-    ("Xames Rodriges", "Kolumbiyalik chapaqay yarimhimoyachi.", "sport"),
-    ("Radamel Falkao", "Kolumbiyalik hujumchi.", "sport"),
-    ("Anxel Di Mariya", "Argentinalik tajribali vinger.", "sport"),
-    ("Serxio Aguero", "«Manchester Siti» afsonaviy to‘purari.", "sport"),
-    ("Gonsalo Iguain", "Argentinalik hujumchi.", "sport"),
-    ("Paulo Dibala", "Argentinalik chapaqay hujumkor futbolchi.", "sport"),
-    ("Lautaro Martines", "Argentinalik hujumchi.", "sport"),
-    ("Xulian Alvares", "Jahon chempioni bo‘lgan argentinalik hujumchi.", "sport"),
-    ("Koul Palmer", "Angliyalik yosh yulduz yarimhimoyachi.", "sport"),
-    ("Martin Edegor", "Norvegiyalik sardor va pleymeyker.", "sport"),
-    ("Deklan Rays", "Angliyalik tayanch yarimhimoyachi.", "sport"),
-    ("Bernardu Silva", "Portugaliyalik texnik yarimhimoyachi.", "sport"),
-    ("Brunu Fernandesh", "Portugaliyalik kreativ yarimhimoyachi.", "sport"),
-    ("Rafael Leau", "Portugaliyalik tezkor vinger.", "sport"),
-    ("Joau Feliks", "Portugaliyalik hujumkor futbolchi.", "sport"),
-    ("Pepe", "Portugaliyalik tajribali va qattiqqo‘l himoyachi.", "sport"),
-    ("Ruben Diash", "Portugaliyalik markaziy himoyachi.", "sport"),
-    ("Son Xyon Min", "Janubiy koreyalik tezkor vinger.", "sport"),
-    ("Park Ji Sun", "Janubiy koreyalik sobiq futbolchi.", "sport"),
-    ("Keisuke Honda", "Yaponiyalik mashhur futbolchi.", "sport"),
-    ("Takumi Minamino", "Yaponiyalik futbolchi.", "sport"),
+    ("Jude Bellingham", "Angliyalik yosh va kuchli yarimhimoyachi.", "sport"),
+    ("Vinisius Junior", "Braziliyalik tezkor vinger.", "sport"),
+    ("Mohamed Salah", "Misrlik mashhur hujumchi.", "sport"),
     ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik himoyachi.", "sport"),
     ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
-    ("Jaloliddin Masharipov", "O‘zbekistonlik texnik vinger.", "sport"),
     ("Abbosbek Fayzullayev", "O‘zbekistonlik iqtidorli yarimhimoyachi.", "sport"),
-    ("Otabek Shukurov", "O‘zbekistonlik markaziy yarimhimoyachi.", "sport"),
-    ("Odil Ahmedov", "O‘zbek futbolining eng taniqli yarimhimoyachilaridan biri.", "sport"),
-    ("Maksim Shatskix", "O‘zbekistonlik mashhur sobiq hujumchi.", "sport"),
-    ("Server Jeparov", "Ikki karra Osiyoning eng yaxshi futbolchisi bo‘lgan o‘zbekistonlik.", "sport"),
-    ("Mirjalol Qosimov", "O‘zbek futbolining afsonasi, jarima zarbalari ustasi.", "sport"),
-    ("Igor Sergeyev", "O‘zbekistonlik hujumchi.", "sport"),
-    ("Husniddin Aliqulov", "O‘zbekistonlik markaziy himoyachi.", "sport"),
-    ("O‘tkir Yusupov", "O‘zbekiston terma jamoasi darvozaboni.", "sport"),
-    ("Zlatan Ibrahimovich", "Shvetsiyalik xarizmatik va sermahsul hujumchi.", "sport"),
-    ("Erling / Xvicha Kvaratsxeliya", "Gruziyalik texnik vinger.", "sport"),
-    ("Victor Osimhen", "Nigeriyalik kuchli markaziy hujumchi.", "sport"),
-    ("Mousa / Mohamed Kudus", "Ganali futbolchi.", "sport"),
-    ("Christian Pulisic", "Amerikalik vinger.", "sport"),
-    ("Achraf / Hakim Ziyesh", "Marokashlik chapaqay vinger.", "sport"),
-    ("Yassine Bounou (Bono)", "Marokashlik mahoratli darvozabon.", "sport"),
-    ("Kalidu Kulibali", "Senegallik markaziy himoyachi.", "sport"),
-    ("Antonio Ryudiger", "Germaniyalik tezkor va qattiqqo‘l markaziy himoyachi.", "sport"),
-    ("Joshua Kimmix", "Germaniyalik universal futbolchi.", "sport"),
-    ("Ilkay Gyundogan", "Germaniyalik tajribali yarimhimoyachi.", "sport"),
-    ("Florian Virts", "Germaniyalik yosh yulduz yarimhimoyachi.", "sport"),
-    ("Jamal Musiala", "Germaniyalik texnik hujumkor yarimhimoyachi.", "sport"),
-    ("Kai Xaverts", "Germaniyalik hujumkor o‘yinchi.", "sport"),
-    ("Timo Verner", "Germaniyalik tezkor hujumchi.", "sport"),
-    ("Mario Gotse", "2014-yilgi JCh finali goli muallifi, nemis futbolchisi.", "sport"),
-    ("Bastyan Shvaynshtayger", "2014-yilgi jahon chempioni bo‘lgan nemis yarimhimoyachisi.", "sport"),
-    ("Filip Lam", "Nemis futbolining afsonaviy qanot himoyachisi va sardori.", "sport"),
-    ("Miroslav Kloze", "Jahon chempionatlari tarixidagi eng ko‘p gol urgan futbolchi.", "sport"),
-    ("Lukas Podolski", "Kuchli chap oyoq zarbasiga ega nemis futbolchisi.", "sport"),
-    ("Fernando Torres", "Ispaniyalik mashhur hujumchi.", "sport"),
-    ("David Vilya", "Ispaniya termasi tarixidagi eng yaxshi to‘purarlardan biri.", "sport"),
-    ("Xabi Alonso", "Ispaniyalik sobiq yarimhimoyachi va murabbiy.", "sport"),
-    ("Dani Olmo", "Ispaniyalik hujumkor yarimhimoyachi.", "sport"),
-    ("Niko Uilyams", "Ispaniyalik tezkor vinger.", "sport"),
-    ("Alvaro Morata", "Ispaniyalik hujumchi.", "sport"),
-    ("Jordi Alba", "Ispaniyalik tezkor chap qanot himoyachisi.", "sport"),
-    ("Kylian / Ousmane Dembele", "Fransiyalik ikki oyoqda ham o‘ynay oladigan vinger.", "sport"),
-    ("Aurelien Tchuameni", "Fransiyalik tayanch yarimhimoyachi.", "sport"),
-    ("Eduardo Kamavinga", "Fransiyalik yosh yarimhimoyachi.", "sport"),
-    ("Teo Ernandes", "Fransiyalik tezkor chap qanot himoyachisi.", "sport"),
-    ("Dayot Upamekano", "Fransiyalik markaziy himoyachi.", "sport"),
-    ("Rafael Varan", "To‘rt karra Chempionlar ligasi g‘olibi bo‘lgan fransiyalik himoyachi.", "sport"),
-    ("Karim / Olivier Jiru", "Fransiyalik tajribali hujumchi.", "sport"),
-    ("Hugo Lloris", "Fransiyalik sobiq sardor va darvozabon.", "sport"),
-    ("Kasemiro", "Braziliyalik tajribali tayanch yarimhimoyachi.", "sport"),
     ("Real Madrid", "Ispaniyaning eng ko‘p Chempionlar ligasini yutgan qirollik klubi.", "general"),
     ("Barselona", "Mashhur ispan futbol klubi («Barsa»).", "general"),
-    ("Atletiko Madrid", "Madridning jangovar ispan klubi.", "general"),
-    ("Manchester Yunayted", "Angliyaning eng mashhur va titulli klublaridan biri.", "general"),
-    ("Manchester Siti", "Angliya futbolining zamonaviy grand klubi.", "general"),
-    ("Liverpul", "«You’ll Never Walk Alone» madhiyasi bilan mashhur ingliz klubi.", "general"),
-    ("Arsenal", "Londonning mashhur ingliz futbol klubi.", "general"),
-    ("Chelsi", "Londonning ko‘k rangli mashhur klubi.", "general"),
-    ("Tottenhem", "Shimoliy Londonning mashhur ingliz klubi.", "general"),
-    ("Nyukasl Yunayted", "Angliyaning tarixiy klublaridan biri.", "general"),
-    ("Bavariya (Bayern Munich)", "Germaniyaning eng mashhur va ko‘p sovrinli klubi.", "general"),
-    ("Borussiya Dortmund", "Sariq-qora rangli mashhur nemis klubi.", "general"),
-    ("Bayer Leverkuzen", "Germaniyaning mashhur futbol klubi.", "general"),
-    ("RB Leypsig", "Germaniyaning zamonaviy klublaridan biri.", "general"),
-    ("Yuventus", "«Keksa sinyora» nomi bilan tanilgan italyan klubi.", "general"),
-    ("Inter Milan", "Milanning «Neradzurri» futbol klubi.", "general"),
-    ("AC Milan", "Yevropada eng ko‘p sovrin yutgan italyan klublaridan biri.", "general"),
-    ("Napoli", "Neapol shahrining mashhur italyan klubi.", "general"),
-    ("Roma", "Rimning mashhur italyan futbol klubi.", "general"),
-    ("PSJ (Paris Saint-Germain)", "Fransiyaning eng mashhur futbol klubi.", "general"),
-    ("Marsel", "Fransiyaning tarixiy futbol klubi.", "general"),
-    ("Monako", "Fransiya chempionatining mashhur klubi.", "general"),
-    ("Ayaks", "Niderlandiyaning yosh iqtidorlarni tarbiyalovchi afsonaviy klubi.", "general"),
-    ("PSV Eyndxoven", "Niderlandiyaning mashhur futbol klubi.", "general"),
-    ("Portu", "Portugaliyaning eng kuchli klublaridan biri.", "general"),
-    ("Benfika", "Portugaliyaning mashhur futbol klubi.", "general"),
-    ("Sporting Lissabon", "Portugaliyaning taniqli klubi.", "general"),
-    ("Seltik", "Shotlandiyaning eng mashhur futbol klubi.", "general"),
-    ("Reynjers", "Shotlandiyaning mashhur futbol klubi.", "general"),
-    ("Galatasaroy", "Turkiyaning eng mashhur futbol klublaridan biri.", "general"),
-    ("Fenerbahche", "Istanbulning mashhur turk klubi.", "general"),
-    ("Beshiktosh", "Turkiyaning taniqli futbol klubi.", "general"),
-    ("Al-Hilol", "Saudiya Arabistonining eng mashhur klublaridan biri.", "general"),
-    ("Al-Nassr", "Saudiya Arabistonining taniqli futbol klubi.", "general"),
-    ("Inter Mayami", "AQSh MLS ligasidagi mashhur klub.", "general"),
-    ("Paxtakor", "O‘zbekistonning eng ko‘p chempion bo‘lgan mashhur futbol klubi.", "general"),
-    ("Nasaf", "Qarshining mashhur o‘zbek futbol klubi.", "general"),
-    ("Neftchi", "Farg‘onaning tarixiy o‘zbek futbol klubi.", "general"),
-    ("Bunyodkor", "Toshkentning mashhur o‘zbek futbol klubi.", "general"),
     ("Pep Gvardiola", "Taktik yangiliklari va ko‘p sovrinlari bilan mashhur ispaniyalik murabbiy.", "sport"),
     ("Karlo Anchelotti", "Chempionlar ligasini eng ko‘p yutgan afsonaviy murabbiylardan biri.", "sport"),
-    ("Joze Mourinyo", "«Special One» lakabli mashhur portugaliyalik murabbiy.", "sport"),
-    ("Yurgen Klopp", "«Heavy metal» futboli va emotsiyalari bilan tanilgan nemis murabbiyi.", "sport"),
-    ("Ser Aleks Fergyuson", "«Manchester Yunayted»ni 26 yil boshqargan afsonaviy shotlandiyalik murabbiy.", "sport"),
-    ("Arsen Venger", "«Arsenal»ni uzoq yillar boshqargan fransiyalik murabbiy.", "sport"),
-    ("Xavi Ernandes", "«Barselona»ning sobiq bosh murabbiyi.", "sport"),
-    ("Xansi Flik", "Germaniyalik mashhur futbol murabbiyi.", "sport"),
-    ("Luis Enrike", "Ispaniyalik mashhur murabbiy.", "sport"),
-    ("Diego Simeone", "«Atletiko Madrid»ning hissiyotli argentinalik murabbiyi.", "sport"),
-    ("Zinedin Zidan", "Ketma-ket 3 marta Chempionlar ligasini yutgan murabbiy.", "sport"),
-    ("Tomas Tuxel", "Germaniyalik mashhur futbol murabbiyi.", "sport"),
-    ("Antonio Konte", "Italiyalik talabchan va sovrindor murabbiy.", "sport"),
-    ("Massimiliano Allegri", "Italiyalik tajribali murabbiy.", "sport"),
-    ("Simo­ne Indzagi", "Italiyalik mashhur futbol murabbiyi.", "sport"),
-    ("Xabi Alonso", "Ispaniyalik yosh va muvaffaqiyatli murabbiy.", "sport"),
-    ("Unai Emeri", "Yevropa ligasi rekordchisi bo‘lgan ispaniyalik murabbiy.", "sport"),
-    ("Mikel Arteta", "«Arsenal» bosh murabbiyi.", "sport"),
-    ("Lionel Skaloni", "Argentina bilan Jahon chempionati va Kopa Amerikani yutgan murabbiy.", "sport"),
-    ("Didye Desham", "Futbolchi va murabbiy sifatida jahon chempioni bo‘lgan fransiyalik.", "sport"),
-    ("Garet Sautgeyt", "Angliya terma jamoasining sobiq bosh murabbiyi.", "sport"),
-    ("Luis de la Fuente", "Yevropa chempioni bo‘lgan ispaniyalik murabbiy.", "sport"),
-    ("Yulian Nagelsmann", "Germaniyalik zamonaviy murabbiy.", "sport"),
-    ("Maurisio Pochettino", "Argentinalik mashhur futbol murabbiyi.", "sport"),
-    ("Marselo Byelsa", "Argentinalik tajribali va o‘ziga xos murabbiy.", "sport"),
-    ("Yoxakim Lyov", "2014-yilgi jahon chempioni bo‘lgan nemis murabbiyi.", "sport"),
-    ("Visente del Boske", "Jahon va Yevropa chempioni bo‘lgan ispaniyalik murabbiy.", "sport"),
-    ("Fabio Kapello", "Italiyalik tajribali murabbiy.", "sport"),
-    ("Srechko Katanets", "O‘zbekiston milliy terma jamoasining sobiq bosh murabbiyi.", "sport"),
 ]
 
-# ================= MULTIK QAHRAMONLAR (60 TA ROL) =================
+# ================= MULTIK QAHRAMONLAR =================
 CARTOON_ROLES: list[tuple[str, str, str]] = [
     ("Po", "«Kung Fu Panda» multfilmidagi kung-fu ustasi bo‘lgan quvnoq panda.", "general"),
-    ("Tay Lung", "Usta Shifuning sobiq shogirdi, qamoqdan qochgan qudratli qor qoploni.", "general"),
-    ("Lord Shen", "To‘p qurollari yaratgan ayyor oq tovus («Kung Fu Panda 2» yovuzi).", "general"),
-    ("General Kay", "Ruhlar olamidan qaytgan yashil ko‘zli yovuz ho‘kiz («Kung Fu Panda 3»).", "general"),
     ("Usta Shifu", "Poni kung-fuga o‘rgatgan qattiqqo‘l, ammo mehribon ustoz.", "general"),
     ("Usta Oogway", "«Kung Fu Panda»dagi donishmand keksa toshbaqa.", "general"),
-    ("Tigress", "Beshlikning eng kuchli va jiddiy a’zosi bo‘lgan yo‘lbars.", "general"),
-    ("Mantis", "Kichkina, ammo chaqqon beshiktervatar («Kung Fu Panda» qahramoni).", "general"),
-    ("Monkey", "Quvnoq va chaqqon maymun («Kung Fu Panda» qahramoni).", "general"),
-    ("Crane", "«Kung Fu Panda»dagi turna qahramoni.", "general"),
-    ("Viper", "«Kung Fu Panda»dagi ilon qahramoni.", "general"),
     ("Shrek", "Botqoqda yashovchi yashil ulkan mahluq (multfilm qahramoni).", "general"),
     ("Eshak (Donkey)", "Shrekning sergap va kulgili sadoqatli do‘sti.", "general"),
     ("Etikli Mushuk (Puss in Boots)", "Qilichboz, jasur va ayyor mushuk.", "general"),
-    ("Fiona", "Shrekning rafiqasi, kunduzi malika, kechasi yashil mahluq.", "general"),
-    ("Ajdaho", "«Shrek» multfilmidagi ulkan va olov purkaydigan ajdaho.", "general"),
     ("Sid", "«Muzlik davri» multfilmidagi gapdon va kulgili dangasa jonivor.", "general"),
-    ("Manni", "«Muzlik davri»dagi mehribon va kuchli mamont.", "general"),
-    ("Diego", "«Muzlik davri»dagi qilichtish yo‘lbars.", "general"),
     ("Skrat", "Doim yong‘oq ortidan quvib yuradigan qilichtish olmaxon.", "general"),
-    ("Shkiper", "«Madagaskar» pingvinlarining qat’iyatli va aqlli sardori.", "general"),
-    ("Kovalski", "«Madagaskar» pingvinlarining ixrochi va tahlilchi a’zosi.", "general"),
-    ("Riko", "«Madagaskar» pingvinlarining portlovchi va jangovar a’zosi.", "general"),
-    ("Prapor", "«Madagaskar» pingvinlarining eng kichik, mehribon va quvnoq a’zosi.", "general"),
     ("Elsa", "Muz va qor kuchiga ega malika («Frozen» multfilmidan).", "general"),
-    ("Anna", "Elzaning quvnoq, sadoqatli va jasur singlisi («Frozen»).", "general"),
     ("Olaf", "«Frozen» multfilmidagi quvnoq qor odam.", "general"),
-    ("Rapunzel", "Juda uzun tillarang sochli multfilm malikasi («Tangled»).", "general"),
-    ("Flynn Rider", "Rapunzelga hamroh bo‘lgan quvnoq sarguzashtchi yigit.", "general"),
-    ("Simba", "«The Lion King» multfilmidagi sher podshoh.", "general"),
-    ("Timon", "«Hakuna Matata» shiori bilan yashovchi quvnoq merkat.", "general"),
-    ("Pumbaa", "Timonning eng yaqin do‘sti bo‘lgan quvnoq to‘ng‘izcha.", "general"),
-    ("Nemo", "Okeanda yo‘qolib qolgan kichkina baliqcha («Finding Nemo»).", "general"),
-    ("Dori", "Xotirasi tez unutadigan, lekin juda mehribon ko‘k baliqcha.", "general"),
-    ("Maugli", "Junglida o‘sgan inson bolasi («The Jungle Book»).", "general"),
-    ("Balu", "Maugliga hayotni o‘rgatgan quvnoq va dangasa ayiq.", "general"),
-    ("Bagira", "Mauglini himoya qiladigan aqlli qora pantera.", "general"),
-    ("Sherkon", "Junglidagi yovuz va kuchli yo‘lbars («Maugli»).", "general"),
-    ("Kaa", "Gipnoz qila oladigan ulkan ilon («Maugli»).", "general"),
-    ("Papa Smurf", "Smurflar qishlog‘ining qizil qalpoqli donishmand rahbari.", "general"),
-    ("Smurfetta", "Smurflar orasidagi mashhur qahramon.", "general"),
-    ("Gargamel", "Smurflarni tutmoqchi bo‘ladigan kulgili va ayyor jodugar.", "general"),
-    ("Azrael", "Gargamelning kulgili mushugi.", "general"),
     ("Chaqmoq Makvin (Cars)", "«Tachki» multfilmidagi 95-raqamli poygachi mashina.", "general"),
-    ("Metr", "Makvinning sodiq va hazilkash evakuator do‘sti.", "general"),
-    ("Sonik", "Yashin tezligida yuguradigan ko‘k tipratikan.", "general"),
-    ("G‘azablangan qushlar (Angry Birds)", "Cho‘chqalarga qarshi kurashadigan mashhur qushlar qahramoni.", "general"),
     ("Minion", "Sariq, kichkina va kulgili multfilm jonzoti.", "general"),
-    ("Gru", "Minionlarning xo‘jayini, sobiq yovuz qahramon.", "general"),
-    ("Vektor", "«Yaxshi bo‘lish osonmi» multfilmidagi kulgili yovuz qahramon.", "general"),
     ("SpongeBob", "Dengiz ostida yashovchi sariq gubka.", "general"),
     ("Tom", "Jerrini tuta olmaydigan mashhur kulrang mushuk.", "general"),
     ("Jerry", "Tomni doim dog‘da qoldiradigan aqlli sichqoncha.", "general"),
-    ("Mikki Maus", "Disney studiyasining eng mashhur sichqoncha qahramoni.", "general"),
-    ("Donald Dak", "Tez jahli chiqadigan mashhur oq o‘rdak.", "general"),
-    ("Tom (Talking Tom)", "Gapira oladigan mashhur kulrang mushuk qahramoni.", "general"),
-    ("Pinokkio", "Yolg‘on gapirsa burni uzayadigan yog‘och bola.", "general"),
-    ("Garfild", "Lazanyani yaxshi ko‘radigan dangasa sariq mushuk.", "general"),
 ]
 
-# ================= KINO QAHRAMONLARI (69 TA ROL) =================
+# ================= KINO QAHRAMONLARI =================
 MOVIE_CHARACTER_ROLES: list[tuple[str, str, str]] = [
     ("Temir odam (Iron Man / Tony Stark)", "Maxsus temir kostyumli milliarder ixtirochi superqahramon.", "general"),
     ("O‘rgimchak odam (Spider-Man)", "Devorlarga tirmashadigan va to‘r otadigan mashhur superqahramon.", "general"),
     ("Kapitan Amerika (Captain America)", "Qalqonli superaskar.", "general"),
     ("Tor (Thor)", "Molnir bolg‘asiga ega momaqaldiroq xudosi.", "general"),
-    ("Hulk", "Jahli chiqqanda ulkan yashil maxluqqa aylanadigan qahramon.", "general"),
-    ("Qora beva (Black Widow)", "Mohir josus va jangchi ayol superqahramon.", "general"),
-    ("Doktor Strenj (Doctor Strange)", "Sehr va mistik kuchlarga ega superqahramon.", "general"),
-    ("Qora pantera (Black Panther)", "Vakanda qiroli va superqahramon.", "general"),
-    ("Chumoli odam (Ant-Man)", "Hajmini kichraytira oladigan superqahramon.", "general"),
-    ("Yulduzli Lord (Star-Lord)", "Galaktika qo‘riqchilari yetakchisi.", "general"),
-    ("Groot", "«I am Groot» deydigan daraxt qahramon.", "general"),
-    ("Roket (Rocket Raccoon)", "Qurol-yarog‘ ustasi bo‘lgan yenot qahramon.", "general"),
-    ("Loki", "Torning ukasi, ayyorlik va yolg‘on xudosi.", "general"),
-    ("Thanos", "Cheksizlik toshlarini yig‘moqchi bo‘lgan ulkan yovuz qahramon.", "general"),
-    ("Deadpool", "Hazilkash va o‘lmas anti-qahramon.", "general"),
-    ("Rosomaxa (Wolverine)", "Adamantiy tirnoqlarga ega mashhur qahramon.", "general"),
-    ("Venom", "O‘tkir tishli va qora simbiot bilan birlashgan qahramon.", "general"),
-    ("Vanda Maksimoff / Qizil jodugar (Scarlet Witch)", "Kuchli sehr va telekinez qobiliyatiga ega qahramon.", "general"),
     ("Betmen (Batman)", "Ko‘rshapalak niqobli Gotem qahramoni.", "general"),
-    ("Supermen (Superman)", "Ucha oladigan va lazer ko‘zli superqahramon.", "general"),
-    ("Mo‘jizakor ayol (Wonder Woman)", "Kuchli va jasur superqahramon ayol.", "general"),
-    ("Akvamen (Aquaman)", "Dengizlar hukmdori bo‘lgan superqahramon.", "general"),
-    ("Flesh (The Flash)", "Yashin tezligida yugura oladigan superqahramon.", "general"),
     ("Joker", "Batmanning eng mashhur kulgili va xavfli dushmani.", "general"),
     ("Garri Potter (Harry Potter)", "Peshonasida chaqmoq chandig‘i bor yosh sehrgar.", "general"),
-    ("Germiona Greynjer (Hermione Granger)", "Xogvartsning eng bilimdon va aqlli o‘quvchisi.", "general"),
-    ("Ron Uizli (Ron Weasley)", "Garri Potterning eng yaqin do‘sti.", "general"),
-    ("Albus Dambldor", "Xogvartsning donishmand direktori.", "general"),
-    ("Severus Snegg (Snape)", "Xogvartsning sirli va kuchli sehrgar o‘qituvchisi.", "general"),
-    ("Lord Voldemort", "Garri Potterning asosiy yovuz dushmani.", "general"),
-    ("Hagrid", "Xogvartsning ulkan va mehribon o‘rmon qo‘riqchisi.", "general"),
-    ("Drako Malfoy", "Garri Potterning Xogvartsdagi raqibi.", "general"),
     ("Jek Vorobyov (Jack Sparrow)", "«Karib dengizi qaroqchilari»dagi mashhur kapitan.", "general"),
     ("Terminator (T-800)", "Kelajakdan kelgan temir robot qahramon.", "general"),
-    ("Indiana Jons", "Qadimiy xazinalar izlovchi arxeolog va sarguzashtchi.", "general"),
-    ("Jeyms Bond (007)", "Eng mashhur maxfiy agent.", "general"),
-    ("Qirol Artur", "Ekskalibur qilichi va Davra stoli ritsarlari afsonaviy qiroli.", "general"),
-    ("Merlin", "Buyuk afsonaviy sehrgar, Qirol Arturning ustozi.", "general"),
-    ("Jon Uik (John Wick)", "Mashhur jangari film qahramoni.", "general"),
-    ("Dominik Toretto (Forsaj)", "«Oila»ni hamma narsadan ustun qo‘yuvchi poygachi qahramon.", "general"),
-    ("Optimus Praym (Transformerlar)", "Avtobotlarning adolatli va ulkan robot sardori.", "general"),
-    ("Bamblbi (Bumblebee — Transformerlar)", "Do‘stona va tezkor sariq avtobot.", "general"),
-    ("King Kong", "Afsonaviy ulkan gorilla.", "general"),
-    ("Godzilla", "Okeandagi afsonaviy ulkan maxluq.", "general"),
     ("Sherlok Xolms", "Mantiq va kuzatuv bilan sirlarni ochuvchi mashhur izquvar.", "general"),
-    ("Villi Vonka", "Sehrli shokolad fabrikasi egasi.", "general"),
-    ("Kruella (Cruella)", "O‘ziga xos uslub va moda ixlosmandi bo‘lgan mashhur qahramon.", "general"),
-    ("Malefisenta", "Sehrli qora kuchga ega mashhur ertak yovuzi.", "general"),
-    ("Peddington (Ayiqcha Peddington)", "Apelsin murabbosini yaxshi ko‘radigan muloyim ayiqcha.", "general"),
-    ("Styuart Littl (Oq sichqoncha)", "Oilaga asrab olingan aqlli va jasur oq sichqoncha.", "general"),
-    ("Avatar", "Pandora sayyorasi bilan bog‘liq mashhur kino qahramoni.", "general"),
-    ("Robin Gud", "Boylarning boyligini olib kambag‘allarga ulashuvchi afsonaviy kamonchi.", "general"),
-    ("Maksimus (Gladiator)", "Rim imperiyasining jasur sarkardasi va gladiator.", "general"),
-    ("Brus Li (Kino qahramoni / Chen Chjen obrazi)", "Kino olamidagi afsonaviy jang san’ati qahramoni.", "general"),
-    ("Tomas Shelbi", "«Peaky Blinders» serialidagi aqlli va qat’iyatli qahramon.", "general"),
-    ("Po‘lat Alemdar", "«Qashqirlar makoni» serialining bosh qahramoni.", "general"),
-    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni (serial/tarix).", "general"),
-    ("Xurram Sulton", "Usmonli imperiyasining mashhur malikasi.", "general"),
-    ("Ibrohim Posho (Muhtasham yuz yil)", "«Muhtasham yuz yil» serialidagi bosh vazir va qahramon.", "general"),
-    ("Sumbul og‘a", "«Muhtasham yuz yil» serialidagi saroy xodimi, kulgili obraz.", "general"),
     ("Mister Bin", "Kamgap, ammo kulgili vaziyatlarga tushadigan komik qahramon.", "general"),
-    ("Kevin Makkallister", "Uyda yolg‘iz qolib o‘g‘rilarga tuzoq qo‘ygan bolakay.", "general"),
-    ("Shurik (Kavkaz asirasi / Operatsiya Y)", "Ko‘zoynakli, sodda va topqir talaba qahramon.", "general"),
     ("Shum bola (Qoravoy)", "Sho‘x va sarguzashtsevar o‘zbek kino qahramoni.", "general"),
-    ("Ivan Vasilyevich", "«Ivan Vasilyevich kasbini o‘zgartiradi» filmidagi mashhur obraz.", "general"),
-    ("Charli Chaplin (Daydi)", "Ovozsiz kino davrining afsonaviy «Daydi» obrazi.", "general"),
-    ("Kamol Soydere", "«Sevgi iztirobi» serialining bosh qahramoni.", "general"),
-    ("Amir Kozcuoğlu", "«Sevgi iztirobi» serialidagi mashhur qahramon.", "general"),
-    ("Nihan Sezin", "«Sevgi iztirobi» serialining bosh qahramonlaridan biri.", "general"),
 ]
 
-# ================= AKTYORLAR (57 TA ROL) =================
+# ================= AKTYORLAR =================
 ACTOR_ROLES: list[tuple[str, str, str]] = [
     ("Jeki Chan", "Kulgili jangovar filmlar va o‘zi bajaradigan tryuklari bilan mashhur aktyor.", "general"),
     ("Dueyn Jonson (Skala)", "«Forsaj» va sarguzasht filmlar yulduzi bo‘lgan aktyor.", "general"),
     ("Jeyson Stetxem", "Jangari filmlari bilan mashhur britaniyalik aktyor.", "general"),
-    ("Skott Edkins (Yuriy Boyka)", "Jangovar filmlar va Boyka roli bilan tanilgan aktyor.", "general"),
     ("Arnold Shvartsenegger", "Afsonaviy bodibilder va jangari filmlar aktyori.", "general"),
-    ("Silvestr Stallone", "«Rokki» va «Rembo» filmlari yulduzi bo‘lgan aktyor.", "general"),
-    ("Jan-Klod Van Damm", "Jang san’atlari filmlari bilan mashhur aktyor.", "general"),
     ("Tom Kruz", "«Uddalab bo‘lmas topshiriq» filmlari yulduzi bo‘lgan aktyor.", "general"),
     ("Leonardo Di Kaprio", "«Titanik» va ko‘plab mashhur filmlar yulduzi bo‘lgan aktyor.", "general"),
-    ("Bred Pitt", "Mashhur amerikalik kino aktyori.", "general"),
-    ("Uill Smit", "Mashhur amerikalik aktyor va ijodkor.", "general"),
-    ("Jonni Depp", "Ko‘plab unutilmas rollari bilan tanilgan mashhur aktyor.", "general"),
-    ("Kianu Rivz", "«Matritsa» va «Jon Uik» filmlari yulduzi bo‘lgan aktyor.", "general"),
     ("Jim Kerri", "Mimikasi va komediyalari bilan mashhur aktyor.", "general"),
-    ("Rowan Atkinson", "Mister Bin rolini ijro etgan mashhur britaniyalik aktyor.", "general"),
-    ("Morgan Friman", "Mashhur amerikalik kino aktyori.", "general"),
     ("Robert Dauni Jr.", "«Temir odam» va boshqa ko‘plab filmlar yulduzi bo‘lgan aktyor.", "general"),
-    ("Kris Xemsvort", "Tor roli bilan mashhur avstraliyalik aktyor.", "general"),
     ("Tom Xolland", "Mashhur britaniyalik kino aktyori.", "general"),
-    ("Zendaya", "Mashhur amerikalik aktrisa.", "general"),
-    ("Anjelina Joli", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Skarlett Yoxansson", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Burak O‘zchivit", "Turk seriallari orqali juda mashhur bo‘lgan aktyor.", "general"),
-    ("Nejati Shashmaz", "«Qashqirlar makoni» serialidagi roli bilan tanilgan aktyor.", "general"),
-    ("Shohrux Xon", "Mashhur hind kino aktyori.", "general"),
-    ("Amir Xon", "Mashhur hind kino aktyori.", "general"),
-    ("Salmon Xon", "Mashhur hind kino aktyori.", "general"),
     ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
     ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
-    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Murod Rajabov", "O‘zbekiston xalq artisti, mashhur kino va teatr aktyori.", "general"),
-    ("Neslihan Atagül", "«Sevgi iztirobi» seriali yulduzi bo‘lgan turk aktrisasi.", "general"),
-    ("Kaan Urgancıoğlu", "«Sevgi iztirobi» va «Hukm» seriallari bilan tanilgan turk aktyori.", "general"),
-    ("Meryem Uzerli", "«Muhtasham yuz yil» seriali bilan tanilgan aktrisa.", "general"),
-    ("Kilian Merfi (Cillian Murphy)", "Mashhur irlandiyalik kino aktyori.", "general"),
-    ("Kris Evans (Chris Evans)", "Mashhur amerikalik kino aktyori.", "general"),
-    ("Mark Ruffalo", "Mashhur amerikalik kino aktyori.", "general"),
-    ("Benedikt Kamberbetch", "Mashhur britaniyalik kino va teatr aktyori.", "general"),
-    ("Deniel Redkliff", "Mashhur britaniyalik kino aktyori.", "general"),
-    ("Emma Uotson", "Mashhur britaniyalik aktrisa.", "general"),
-    ("Denzel Vashington", "Mashhur amerikalik kino aktyori.", "general"),
-    ("Margo Robbi (Margot Robbie)", "Mashhur avstraliyalik aktrisa.", "general"),
-    ("Gal Gadot", "Mashhur isroillik aktrisa.", "general"),
-    ("Jennifer Lourens", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Anne Xeteuey", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Dilnoza Kubayeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Kolin Morgan", "«Merlin» serialidagi bosh rol ijrochisi bo‘lgan aktyor.", "general"),
-    ("Bredli Jeyms", "«Merlin» serialidagi Qirol Artur roli ijrochisi bo‘lgan aktyor.", "general"),
-    ("Javohir Zokirov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Bobur Yo‘ldoshev", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
-    ("Farrux Soipov", "Mashhur o‘zbek kino aktyori.", "general"),
-    ("Yulduz Rajabova", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Ra’no Shodiyeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Saida Rametova", "O‘zbekiston xalq artisti, mashhur aktrisa.", "general"),
-    ("Halit Ergenç", "Mashhur turk kino va serial aktyori.", "general"),
-    ("Elizabet Olsen", "Mashhur amerikalik kino aktrisasi.", "general"),
-    ("Rayn Reynolds", "Mashhur kanadalik-amerikalik kino aktyori.", "general"),
 ]
 
-# ================= YANGI BO'LIM 1: O'ZBEKISTON OLAMI (79 TA ROL) =================
+# ================= O'ZBEKISTON OLAMI =================
 UZBEK_ROLES: list[tuple[str, str, str]] = [
-    ("Alisher Uzoqov", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
-    ("Ulug‘bek Qodirov", "O‘zbek kinosining eng taniqli aktyorlaridan biri.", "general"),
-    ("Adiz Rajabov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Murod Rajabov", "O‘zbekiston xalq artisti, mashhur kino va teatr aktyori.", "general"),
-    ("Javohir Zokirov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Bobur Yo‘ldoshev", "Mashhur o‘zbek aktyori va rejissyori.", "general"),
-    ("Farrux Soipov", "Mashhur o‘zbek kino aktyori.", "general"),
-    ("Dilnoza Kubayeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Yulduz Rajabova", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Ra’no Shodiyeva", "Mashhur o‘zbek kino va teatr aktrisasi.", "general"),
-    ("Saida Rametova", "O‘zbekiston xalq artisti, mashhur aktrisa.", "general"),
-    ("Matyoqub Matchonov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Muhammadiso Abdulhairov", "Mashhur o‘zbek kino va teatr aktyori.", "general"),
-    ("Shukurullo Isroilov", "Mashhur o‘zbek qiziqchisi va aktyori.", "general"),
-    ("Tolib Mo‘minov", "Mashhur o‘zbek aktyori va boshlovchisi.", "general"),
-    ("Zarina Nizomiddinova", "Mashhur o‘zbek kino aktrisasi.", "general"),
-    ("Hojiboy Tojiboyev", "Afsonaviy o‘zbek so‘z ustasi va qiziqchisi.", "general"),
-    ("Avaz Oxun", "Mashhur o‘zbek qiziqchisi va so‘z ustasi.", "general"),
-    ("Ma’ruf (Million jamoasi)", "«Million» jamoasining taniqli qiziqchi va aktyori.", "general"),
-    ("Sherali Jo‘rayev", "Afsonaviy o‘zbek hofizi va qo‘shiqchisi («Karvon», «O‘zbegim»).", "general"),
-    ("Yulduz Usmonova", "O‘zbekiston xalq artisti, eng mashhur estrada qo‘shiqchilaridan biri.", "general"),
-    ("Ozodbek Nazarbekov", "Mashhur o‘zbek qo‘shiqchisi va san’at arbobi.", "general"),
-    ("Shohruhxon", "Mashhur o‘zbek estrada qo‘shiqchisi va aktyori.", "general"),
-    ("Ulug‘bek Rahmatullayev", "Ko‘plab xit qo‘shiqlar ijrochisi bo‘lgan mashhur xonanda.", "general"),
-    ("Rayhon", "Mashhur o‘zbek estrada xonandasi.", "general"),
-    ("Munisa Rizayeva", "Mashhur o‘zbek estrada qo‘shiqchisi.", "general"),
-    ("Botir Qodirov", "Ta’sirli qo‘shiqlari bilan tanilgan o‘zbek xonandasi.", "general"),
-    ("Hamdam Sobirov", "Zamonaviy o‘zbek xit qo‘shiqlarining mashhur ijrochisi.", "general"),
-    ("Jaloliddin Ahmadaliyev", "Xalq orasida juda mashhur bo‘lgan o‘zbek qo‘shiqchisi.", "general"),
-    ("Konsta", "Mashhur o‘zbek rep ijrochisi.", "general"),
-    ("Shoxrux (Repper)", "O‘zbek rep olamining eng taniqli ijrochilaridan biri.", "general"),
-    ("Sevara Nazarkhan", "Jahon sahnalarida ham tanilgan o‘zbek xonandasi.", "general"),
-    ("Lola Yo‘ldosheva", "Mashhur o‘zbek xonandasi va aktrisasi.", "general"),
-    ("Jahongir Poziljonov", "«Bojalar» guruhi asoschisi, xonanda va aktyor.", "general"),
-    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
-    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
-    ("Jaloliddin Masharipov", "O‘zbekistonlik texnik futbolchi.", "sport"),
-    ("Abbosbek Fayzullayev", "O‘zbekistonlik iqtidorli futbolchi.", "sport"),
-    ("Odil Ahmedov", "O‘zbek futbolining eng taniqli yarimhimoyachilaridan biri.", "sport"),
-    ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
-    ("Hasanboy Do‘smatov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
-    ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
-    ("Javohir Sindarov", "Mashhur o‘zbek shaxmat grossmeysteri.", "sport"),
-    ("Oksana Chusovitina", "Sakkizta Olimpiadada qatnashgan afsonaviy gimnastikachi.", "sport"),
-    ("Diyora Keldiyorova", "Olimpiya chempioni bo‘lgan o‘zbekistonlik dzyudochi.", "sport"),
-    ("Mittivine (Ulug‘bek Shokirov)", "Mashhur o‘zbek videoblogeri va ijodkori.", "general"),
-    ("Liil Xurramov", "Mashhur o‘zbek blogeri va ijodkori.", "general"),
-    ("Temur Alixonov", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
-    ("Shahlo Ahmedova", "Mashhur o‘zbek xonandasi, aktrisasi va blogeri.", "general"),
-    ("Azimchik", "Taniqli o‘zbek videoblogeri va ijodkori.", "general"),
-    ("Komol Qahhorov", "Mashhur o‘zbek blogeri va ijodkori.", "general"),
-    ("Dili.me", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
-    ("Mirshakar Fayzulloyev", "Taniqli o‘zbek ijodkori va boshlovchisi.", "general"),
-    ("Davron Kabulov", "Mashhur o‘zbek teleboshlovchisi, prodyuser va shoumen.", "general"),
-    ("Sitora Farmonova", "Mashhur o‘zbek aktrisasi va boshlovchisi.", "general"),
-    ("Bobur Mansurov", "Taniqli o‘zbek blogeri va ijodkori.", "general"),
     ("Alisher Navoiy", "Buyuk o‘zbek shoiri va mutafakkiri.", "general"),
     ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
-    ("Abdulla Qodiriy", "O‘zbek romanchiligiga asos solgan buyuk yozuvchi.", "general"),
-    ("Cho‘lpon", "Mashhur o‘zbek shoiri, yozuvchisi va dramaturgi.", "general"),
-    ("G‘afur G‘ulom", "Xalqchil asarlari bilan mashhur o‘zbek shoiri va yozuvchisi.", "general"),
-    ("Oybek", "«Qutlug‘ qon» va «Navoiy» romanlari muallifi, yozuvchi.", "general"),
-    ("Abdulla Qahhor", "O‘zbek hikoyanavisligining yirik ustasi, yozuvchi.", "general"),
-    ("Zulfiya", "Mashhur o‘zbek shoirasi.", "general"),
-    ("Said Ahmad", "Mashhur o‘zbek yozuvchisi va hajviyot ustasi.", "general"),
-    ("Erkin Vohidov", "O‘zbekiston Qahramoni, mashhur shoir.", "general"),
-    ("Abdulla Oripov", "O‘zbekiston Qahramoni, O‘zbekiston xalq shoiri.", "general"),
-    ("O‘tkir Hoshimov", "«Dunyoning ishlari» asari bilan mashhur o‘zbek yozuvchisi.", "general"),
-    ("Muhammad Yusuf", "Xalq dilidagi misralari bilan tanilgan sevimli o‘zbek shoiri.", "general"),
-    ("Xudoyberdi To‘xtaboyev", "Mashhur o‘zbek bolalar yozuvchisi.", "general"),
     ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
     ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
     ("Mirzo Ulug‘bek", "Buyuk astronom va olim.", "general"),
     ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
     ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
-    ("Abu Rayhon Beruniy", "Buyuk qomusiy olim va mutafakkir.", "general"),
-    ("Imom al-Buxoriy", "Buyuk muhaddis olim.", "general"),
-    ("Ahmad al-Farg‘oniy", "Buyuk astronom olim.", "general"),
-    ("Imom at-Termiziy", "Buyuk muhaddis olim.", "general"),
-    ("To‘maris", "Massagetlarning jasur malikasi.", "general"),
-    ("Shiroq", "Vatan uchun jonini fido qilgan afsonaviy cho‘pon qahramon.", "general"),
-    ("Spitamen", "Qadimgi xalq qahramoni va sarkardasi.", "general"),
-    ("Alpomish", "O‘zbek xalq og‘zaki ijodidagi afsonaviy alp qahramon.", "general"),
-    ("Bibixonim", "Samarqanddagi ulkan tarixiy obida bilan bog‘liq mashhur siymo.", "general"),
-    ("Nodirabegim", "Mashhur o‘zbek shoira va davlat arbobi.", "general"),
+    ("Abdulla Qodiriy", "O‘zbek romanchiligiga asos solgan buyuk yozuvchi.", "general"),
+    ("Erkin Vohidov", "O‘zbekiston Qahramoni, mashhur shoir.", "general"),
+    ("Abdulla Oripov", "O‘zbekiston Qahramoni, O‘zbekiston xalq shoiri.", "general"),
+    ("Abduqodir Husanov", "Angliya Premyer ligasida o‘ynagan o‘zbekistonlik futbolchi.", "sport"),
+    ("Eldor Shomurodov", "O‘zbekiston terma jamoasi hujumchisi.", "sport"),
+    ("Bahodir Jalolov", "Ikki karra Olimpiya chempioni bo‘lgan o‘zbekistonlik bokschi.", "sport"),
+    ("Nodirbek Abdusattorov", "Tezkor shaxmat bo‘yicha jahon chempioni bo‘lgan o‘zbek grossmeysteri.", "sport"),
+    ("Diyora Keldiyorova", "Olimpiya chempioni bo‘lgan o‘zbekistonlik dzyudochi.", "sport"),
+    ("Hojiboy Tojiboyev", "Afsonaviy o‘zbek so‘z ustasi va qiziqchisi.", "general"),
     ("Shum bola (Qoravoy)", "Sho‘x va sarguzashtsevar o‘zbek qahramoni.", "general"),
-    ("Hoshimjon («Sariq devni minib»)", "«Sariq devni minib» asaridagi mashhur qahramon.", "general"),
 ]
 
-# ================= YANGI BO'LIM 2: MASHHUR SHAXSLAR (54 TA ROL) =================
+# ================= MASHHUR SHAXSLAR =================
 FAMOUS_PEOPLE_ROLES: list[tuple[str, str, str]] = [
     ("Amir Temur", "Buyuk sarkarda va Sohibqiron.", "general"),
     ("Chingizxon", "Mo‘g‘ul imperiyasi asoschisi.", "general"),
-    ("Aleksandr Makedonskiy (Iskandar Zulqarnayn)", "Dunyoning katta qismini zabt etgan mashhur yunon sarkardasi.", "general"),
-    ("Yuliy Sezar", "Qadimgi Rimning eng mashhur sarkardasi va hukmdori.", "general"),
     ("Napoleon Bonapart", "Mashhur fransuz imperatori va sarkardasi.", "general"),
-    ("Kleopatra", "Qadimgi Misrning mashhur malikasi.", "general"),
-    ("Avraam Linkoln", "AQShda qullikni bekor qilgan mashhur prezident.", "general"),
-    ("Jorj Vashington", "AQShning birinchi prezidenti.", "general"),
-    ("Mahatma Gandi", "Hindiston mustaqilligi uchun tinch yo‘l bilan kurashgan yetakchi.", "general"),
-    ("Kristofor Kolumb", "Amerikani kashf etgan mashhur dengiz sayyohi.", "general"),
-    ("Yuriy Gagarin", "Koinotga uchgan birinchi inson.", "general"),
-    ("Nil Armstrong", "Oyga qadam qo‘ygan birinchi inson.", "general"),
-    ("Sulton Sulaymon", "Usmonli imperiyasining mashhur sultoni.", "general"),
-    ("Jaloliddin Manguberdi", "Xorazmning jasur hukmdori va sarkardasi.", "general"),
-    ("Ivan Vasilyevich (Ivan IV Grozniy)", "Mashhur tarixiy hukmdor va kino obrazi.", "general"),
-    ("Zahiriddin Muhammad Bobur", "Shoir, sarkarda va Boburiylar saltanati asoschisi.", "general"),
     ("Albert Eynshteyn", "Nisbiylik nazariyasini yaratgan mashhur fizik olim.", "general"),
     ("Isaak Nyuton", "Butun olam tortishish qonunini ochgan buyuk olim.", "general"),
     ("Nikola Tesla", "Elektr va radio sohasidagi mashhur ixtirochi.", "general"),
-    ("Tomas Edison", "Elektr lampochkasi va ko‘plab ixtirolar muallifi.", "general"),
     ("Leonardo da Vinchi", "«Mona Liza»ni chizgan buyuk rassom va ixtirochi.", "general"),
-    ("Arximed", "«Evrika!» deya mashhur bo‘lgan qadimgi yunon olimi.", "general"),
-    ("Galileo Galiley", "Mashhur italyan astronomi va fizigi.", "general"),
-    ("Mariya Kyuri", "Ikki karra Nobel mukofoti sohibi bo‘lgan mashhur olima.", "general"),
-    ("Stiven Xoking", "Qora tuynuklar va koinot sirlarini o‘rgangan mashhur fizik.", "general"),
-    ("Abu Ali ibn Sino", "Buyuk tabib va qomusiy olim.", "general"),
-    ("Al-Xorazmiy", "Algebra faniga asos solgan buyuk olim.", "general"),
-    ("Mirzo Ulug‘bek", "Buyuk astronom va matematik olim.", "general"),
-    ("Uilyam Shekspir", "«Romeo va Julyetta», «Gamlet» asarlari muallifi, buyuk dramaturg.", "general"),
-    ("Volfgang Amadey Motsart", "Buyuk avstriyalik bastakor.", "general"),
-    ("Lyudvig van Betxoven", "Mashhur nemis bastakori.", "general"),
-    ("Konfutsiy", "Qadimgi Xitoyning mashhur faylasufi va mutafakkiri.", "general"),
-    ("Aristotel", "Buyuk yunon faylasufi, Iskandar Zulqarnaynning ustozi.", "general"),
-    ("Aleksandr Pushkin", "Mashhur rus shoiri va yozuvchisi.", "general"),
-    ("Lev Tolstoy", "«Urush va tinchlik», «Anna Karenina» romanlari muallifi.", "general"),
-    ("Fyodor Dostoyevskiy", "«Jinoyat va jazo» muallifi, mashhur yozuvchi.", "general"),
-    ("Alisher Navoiy", "Buyuk shoir va mutafakkir.", "general"),
-    ("Alfred Nobel", "Dinamit ixtirochisi va Nobel mukofoti asoschisi.", "general"),
     ("Ilon Mask", "Tesla, SpaceX va X rahbari, mashhur milliarder.", "general"),
     ("Stiv Jobs", "Apple va iPhone yaratuvchisi.", "general"),
-    ("Bill Geyts", "Microsoft asoschisi.", "general"),
-    ("Mark Tsukerberg", "Facebook va Meta rahbari.", "general"),
     ("Pavel Durov", "Telegram messenjeri asoschisi.", "general"),
-    ("Jeff Bezos", "Amazon asoschisi.", "general"),
-    ("Maykl Jekson", "«Pop qiroli» deb tanilgan afsonaviy qo‘shiqchi.", "general"),
-    ("Teylor Svift", "Zamonaviy dunyoning eng mashhur pop qo‘shiqchilaridan biri.", "general"),
-    ("Shakira", "Mashhur kolumbiyalik qo‘shiqchi.", "general"),
-    ("Eminem", "Dunyoning eng mashhur reperi.", "general"),
-    ("Jastin Biber", "Mashhur kanadalik pop qo‘shiqchi.", "general"),
-    ("Billi Aylish (Billie Eilish)", "Zamonaviy mashhur yosh qo‘shiqchi.", "general"),
-    ("MrBeast", "Ulkan budjetli chaqiruv videolari bilan mashhur youtuber.", "general"),
-    ("Khaby Lame", "Kulgili mimikasi bilan mashhur ijodkor.", "general"),
-    ("IShowSpeed", "Hissiyotli reaksiyalari bilan mashhur strimer.", "general"),
     ("Lionel Messi", "Jahon chempioni bo‘lgan afsonaviy futbolchi.", "sport"),
     ("Krishtianu Ronaldu", "Futbol tarixidagi eng ko‘p gol urgan mashhur futbolchi.", "sport"),
 ]
 
-# ================= YANGI BO'LIM 3: JONSIZ NARSALAR (75 TA ROL) =================
+# ================= JONSIZ NARSALAR =================
 INANIMATE_ROLES: list[tuple[str, str, str]] = [
     ("Smartfon", "Hamma har kuni qo‘lidan qo‘ymaydigan aloqa va internet qurilmasi.", "general"),
     ("Noutbuk", "Olib yurishga qulay shaxsiy kompyuter.", "general"),
     ("Televizor", "Kino, futbol va ko‘rsatuvlar ko‘riladigan ekranli qurilma.", "general"),
     ("Muzlatkich", "Oziq-ovqatlarni sovuq holda saqlaydigan oshxona texnikasi.", "general"),
-    ("Kir yuvish mashinasi", "Kiyimlarni avtomatik yuvib beradigan maishiy texnika.", "general"),
-    ("Konditsioner", "Xona havosini sovitadigan yoki isitadigan qurilma.", "general"),
-    ("Changyutkich", "Uydagi chang va kirlarni tortib tozalaydigan qurilma.", "general"),
     ("Quloqchin (Naushnik)", "Musiqa eshitish uchun quloqqa taqiladigan qurilma.", "general"),
-    ("Fotoapparat", "Rasmga oladigan qurilma.", "general"),
-    ("Soat (Qo‘l soati)", "Vaqtni ko‘rsatadigan, bilakka taqiladigan buyum.", "general"),
-    ("Powerbank", "Telefonga quvvat beradigan ko‘chma batareya.", "general"),
-    ("Mikroto‘lqinli pech", "Ovqatni tez isitadigan oshxona qurilmasi.", "general"),
     ("Avtomobil (Mashina)", "To‘rt g‘ildirakli eng keng tarqalgan transport vositasi.", "general"),
     ("Samolyot", "Osmonda uchadigan tezkor yo‘lovchi transporti.", "general"),
-    ("Poyezd", "Temir yo‘lda yuradigan uzun transport.", "general"),
-    ("Velosiped", "Ikki g‘ildirakli, pedal bosib haydaladigan transport.", "general"),
-    ("Mototsikl", "Ikki g‘ildirakli motorli transport vositasi.", "general"),
-    ("Kema", "Dengiz va okeanlarda suzadigan ulkan transport.", "general"),
-    ("Vertolyot", "Parreklari yordamida uchadigan havo transporti.", "general"),
-    ("Metro", "Yer ostida harakatlanadigan tezkor shahar poyezdi.", "general"),
-    ("Avtobus", "Jamoat transporti sifatida yuradigan katta mashina.", "general"),
-    ("Raketa", "Koinotga uchadigan apparat.", "general"),
     ("Kitob", "O‘qish va bilim olish uchun sahifalardan iborat buyum.", "general"),
-    ("Ruchka", "Qog‘ozga yozish uchun ishlatiladigan buyum.", "general"),
     ("Kalit", "Eshik va qulflarni ochadigan metall buyum.", "general"),
-    ("Ko‘zgu (Oyna)", "O‘z aksingizni ko‘rsatadigan shisha buyum.", "general"),
     ("Soyabon", "Yomg‘ir va qordan saqlaydigan ochilib-yopiladigan buyum.", "general"),
-    ("Yostiq", "Uxlaganda bosh ostiga qo‘yiladigan yumshoq buyum.", "general"),
-    ("Ko‘rpa", "Uxlaganda ustiga yopiladigan issiq buyum.", "general"),
-    ("Stul", "O‘tirish uchun mo‘ljallangan mebel.", "general"),
-    ("Stol", "Ustiga narsa qo‘yish yoki ishlash uchun mebel.", "general"),
-    ("Choynak", "Choy damlanadigan yoki suv qaynatiladigan idish.", "general"),
-    ("Piyola", "Choy va ichimlik ichiladigan idish.", "general"),
-    ("Qoshiq", "Suyuq ovqat va shirinlik yeyish uchun anjom.", "general"),
-    ("Pichoq", "Kesish uchun ishlatiladigan tig‘li anjom.", "general"),
-    ("Qaychi", "Qog‘oz yoki mato kesadigan ikki tig‘li asbob.", "general"),
-    ("Tarozi", "Og‘irlikni o‘lchaydigan asbob.", "general"),
-    ("Lampochka", "Xonani yoritadigan elektr manbai.", "general"),
     ("Gitara", "Torli mashhur musiqa asbobi.", "general"),
-    ("Pianino", "Oq va qora klavishli musiqa asbobi.", "general"),
-    ("Doira", "Milliy zarbli musiqa asbobi.", "general"),
-    ("Dutor", "Ikki torli milliy musiqa asbobi.", "general"),
-    ("Skripka", "Kamonda chalinadigan torli musiqa asbobi.", "general"),
     ("Futbol to‘pi", "Oyoq bilan tepib o‘ynaladigan dumaloq sport to‘pi.", "general"),
-    ("Shaxmat taxtasi", "64 katakli aql o‘yini taxtasi.", "general"),
-    ("Raketka", "Tennis yoki stol tennisi o‘ynaladigan anjom.", "general"),
-    ("Gantel", "Mushaklarni mashq qildirish uchun sport anjomi.", "general"),
-    ("Quyosh", "Quyosh sistemasining markazidagi issiq va yorug‘ yulduz.", "general"),
-    ("Oy", "Yerning tabiiy yo‘ldoshi.", "general"),
-    ("Yulduz", "Kechasi osmonda miltillab ko‘rinadigan osmon jismi.", "general"),
-    ("Bulut", "Osmonda suzib yuradigan suv bug‘lari to‘plami.", "general"),
-    ("Yomg‘ir", "Bulutlardan yog‘adigan tabiiy suv tomchilari.", "general"),
-    ("Qor", "Qishda yog‘adigan oq kristall yog‘in.", "general"),
-    ("Kamalak", "Yomg‘irdan keyin osmonda paydo bo‘ladigan rang-barang yoy.", "general"),
-    ("Tog‘", "Yer yuzasining baland ko‘tarilgan qismi.", "general"),
-    ("Daryo", "Tabiiy oqar suv oqimi.", "general"),
-    ("Okean", "Yer yuzidagi eng ulkan suv havzasi.", "general"),
-    ("Olov", "Issiqlik va yorug‘lik beruvchi yonish hodisasi.", "general"),
-    ("Tosh", "Qattiq tabiiy mineral yoki jins bo‘lagi.", "general"),
-    ("Ko‘zoynak", "Ko‘rish yoki quyoshdan himoyalanish uchun taqiladigan buyum.", "general"),
-    ("Kepka / Shapka", "Boshga kiyiladigan bosh kiyim.", "general"),
-    ("Krossovka", "Sport va kundalik kiyish uchun qulay oyoq kiyim.", "general"),
-    ("Galstuk", "Ko‘ylak yoqasiga taqiladigan rasmiy aksessuar.", "general"),
-    ("Kamar", "Shim yoki kiyim beliga taqiladigan belbog‘.", "general"),
-    ("Sumka / Ryukzak", "Narsalar va kitoblarni solib yuradigan buyum.", "general"),
-    ("Qo‘lqop", "Qo‘lni sovuq yoki himoya uchun kiydiriladigan buyum.", "general"),
-    ("Sharf", "Bo‘yinga o‘raladigan iliq yoki bezak mato.", "general"),
-    ("Non", "Dasturxonning asosiy oziq-ovqat mahsuloti.", "general"),
     ("Palov (Osh)", "Guruch, go‘sht, sabzi va yog‘dan tayyorlanadigan milliy taom.", "general"),
-    ("Tarvuz", "Yozda pishadigan, ichi qizil va suvli poliz mahsuloti.", "general"),
-    ("Olma", "Kundalik keng iste’mol qilinadigan shirin yoki nordon meva.", "general"),
-    ("Muzqaymoq", "Sovuq holda iste’mol qilinadigan shirin desert.", "general"),
-    ("Choy", "Issiq holda damlab ichiladigan mashhur ichimlik.", "general"),
-    ("Kofe", "Tetiklantiruvchi issiq ichimlik.", "general"),
-    ("Shokolad", "Kakaodan tayyorlanadigan shirinlik.", "general"),
 ]
 
-# Har bir rol uchun maxsus sirli maslahatlar (Hint)
 ROLE_HINTS: dict[str, str] = {
     "Amir Temur": "XIV asrda markazi Samarqand bo‘lgan qudratli saltanat tuzgan buyuk sarkarda.",
     "Alisher Navoiy": "«Xamsa» asarini yaratgan buyuk o‘zbek shoiri va mutafakkiri.",
@@ -961,20 +203,18 @@ ROLE_HINTS: dict[str, str] = {
     "Mirzo Ulug‘bek": "Samarqandda rasadxona qurdirgan astronom va hukmdor.",
     "Abu Ali ibn Sino": "«Tib qonunlari» asari bilan dunyoga tanilgan buyuk tabib.",
     "Al-Xorazmiy": "Algebra faniga asos solgan buyuk matematik olim.",
-    "Jaloliddin Manguberdi": "Xorazmshohlar davlatining jasur so‘nggi hukmdori va sarkardasi.",
-    "Sulton Sulaymon": "Usmonli imperiyasining eng uzoq hukmronlik qilgan mashhur sultoni.",
-    "Konfutsiy": "Qadimgi Xitoyning odob-axloq va davlat boshqaruvi haqidagi mashhur faylasufi.",
-    "Aristotel": "Qadimgi yunon faylasufi, Iskandar Zulqarnaynning ustozi.",
     "Lionel Messi": "Jahon chempionligini qo‘lga kiritgan mashhur argentinalik futbolchi.",
     "Krishtianu Ronaldu": "Futbol tarixida eng ko‘p rasmiy gol urgan mashhur futbolchi.",
     "Diyora Keldiyorova": "Olimpiya chempioni bo‘lgan o‘zbekistonlik dzyudochi.",
-    "Shum bola (Qoravoy)": "O‘zbek adabiyoti va kinosidagi sho‘x, topqir sarguzasht qahramoni.",
-    "Hoshimjon («Sariq devni minib»)": "Sehrli telefon topib olgan mashhur o‘zbek qahramoni.",
     "Smartfon": "Har kuni ko‘pchilik qo‘lida olib yuradigan sensorli aloqa qurilmasi.",
     "Noutbuk": "Batareya bilan ishlaydigan, olib yurishga qulay shaxsiy kompyuter.",
     "Palov (Osh)": "Qozonda guruch, sabzi va go‘shtdan tayyorlanadigan eng mashhur milliy taom.",
     "Soyabon": "Yomg‘ir va quyoshdan saqlash uchun ustga tutiladigan buklanuvchi buyum.",
 }
+
+
+def esc(text: str) -> str:
+    return html.escape(str(text))
 
 
 def get_role_hint(role_name: str, role_desc: str, pool_title: str) -> str:
@@ -1016,20 +256,31 @@ def get_mode_goal(mode: str) -> str:
 
 
 SHORT_BOT_DESCRIPTION = (
-    "«Men kimman?» guruh o‘yin boti: rollar taqsimlanadi, savol-javob, kubok reytingi va olmos do‘koni mavjud."
+    "«Men kimman?» o‘yin boti va Mini App: guruhda yoki do‘stlar bilan xona ochib o‘ynang, kubok va olmos yig‘ing."
 )
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 games: dict[int, dict] = {}
+rooms: dict[str, dict] = {}
+room_locks: dict[str, asyncio.Lock] = {}
 pending_guess: dict[int, int] = {}
 offline_sessions: dict[int, dict] = {}
+
+
+def get_room_lock(room_id: str) -> asyncio.Lock:
+    lock = room_locks.get(room_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        room_locks[room_id] = lock
+    return lock
 
 
 def load_stats() -> dict:
     base = {
         "users": [],
+        "started_users": [],
         "groups": [],
         "scores": {},
         "trophies": {},
@@ -1051,6 +302,7 @@ def load_stats() -> dict:
                 data = json.load(f)
                 return {
                     "users": list(data.get("users", [])),
+                    "started_users": list(data.get("started_users", data.get("users", []))),
                     "groups": list(data.get("groups", [])),
                     "scores": dict(data.get("scores", {})),
                     "trophies": dict(data.get("trophies", {})),
@@ -1087,10 +339,6 @@ def migrate_legacy_scores_to_group(chat_id: int):
         stats_data["group_scores"][cid_str] = dict(stats_data["scores"])
         stats_data["legacy_migrated"] = True
         save_stats(stats_data)
-
-
-def esc(text: str) -> str:
-    return html.escape(str(text))
 
 
 def mention(uid: int, name: str) -> str:
@@ -1158,7 +406,12 @@ def upsert_profile(user_id: int | None, full_name: str | None = None, username: 
         save_stats(stats_data)
 
 
-def record_user(user_id: int | None, full_name: str | None = None, username: str | None = None):
+def record_user(
+    user_id: int | None,
+    full_name: str | None = None,
+    username: str | None = None,
+    started_bot: bool = False,
+):
     if not user_id:
         return
     uid_str = str(user_id)
@@ -1166,9 +419,16 @@ def record_user(user_id: int | None, full_name: str | None = None, username: str
     if uid_str not in stats_data["users"]:
         stats_data["users"].append(uid_str)
         changed = True
+    if started_bot and uid_str not in stats_data["started_users"]:
+        stats_data["started_users"].append(uid_str)
+        changed = True
     if changed:
         save_stats(stats_data)
     upsert_profile(user_id, full_name, username)
+
+
+def has_started_bot(user_id: int) -> bool:
+    return str(user_id) in stats_data.get("started_users", [])
 
 
 def record_group(chat_id: int):
@@ -1176,6 +436,23 @@ def record_group(chat_id: int):
     if cid_str not in stats_data["groups"]:
         stats_data["groups"].append(cid_str)
         save_stats(stats_data)
+
+
+async def check_channel_subscribed(user_id: int) -> bool:
+    try:
+        m = await bot.get_chat_member(BONUS_CHANNEL_CHAT, user_id)
+        return getattr(m, "status", None) in ("member", "administrator", "creator")
+    except Exception:
+        return False
+
+
+async def check_bot_in_group(chat_id: int) -> bool:
+    try:
+        me = await bot.get_me()
+        m = await bot.get_chat_member(chat_id, me.id)
+        return getattr(m, "status", None) in ("member", "administrator", "creator")
+    except Exception:
+        return False
 
 
 def add_points(
@@ -1224,43 +501,51 @@ async def resolve_display_name(uid_str: str) -> str:
     if username and not name.startswith("@"):
         return f"<b>{esc(name)}</b> (@{esc(username)})"
     return f"<b>{esc(name)}</b>"
-
-
-GUIDE_TEXT = (
-    "🎭 <b>«Men kimman?» guruh o‘yin botiga xush kelibsiz!</b>\n\n"
+    GUIDE_TEXT = (
+    "🎭 <b>«Men kimman?» o‘yin botiga xush kelibsiz!</b>\n\n"
     "📌 <b>O‘yin qanday o‘ynaladi?</b>\n"
-    "1. O‘yin boshlanganda har bir ishtirokchiga shaxsiy xabarda <b>o‘zidan boshqa barchaning roli (mashhur qahramon, shaxs yoki biror narsa) va qisqacha ta’rifi</b> yuboriladi. O‘z rolingizni faqat boshqalar biladi!\n"
-    f"2. Navbati kelgan o‘yinchi botning navbat xabariga <b>reply</b> qilib <b>«Ha» yoki «Yo‘q»</b> deb javob beriladigan savol yozadi (<b>{TURN_TIMEOUT} soniya</b> vaqt beriladi).\n"
-    f"3. Guruhdagilar <b>✅ Ha</b> yoki <b>❌ Yo‘q</b> tugmasini bosadi (<b>{VOTE_TIMEOUT} soniya</b>). Qaysi javob ko‘p bo‘lsa, o‘sha javob to‘g‘ri hisoblanadi.\n"
-    "4. Kimligingizni (yoki qanday narsa ekaningizni) topganingizda, navbatingiz kelganda <b>«💡 Javobni topdim»</b> tugmasini bosing va shu yerga javobni yozing. Guruh <b>🏆 Topdi / ❌ Topmadi</b> deb ovoz beradi!\n"
-    f"5. Ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagan o‘yinchi <b>o‘yindan chiqariladi</b> va yutqazgan hisoblanadi.\n"
+    "1. O‘yin boshlanganda har bir ishtirokchiga <b>o‘zidan boshqa barchaning roli va qisqacha ta’rifi</b> ko‘rinadi. O‘z rolingizni faqat boshqalar biladi!\n"
+    f"2. Navbati kelgan o‘yinchi <b>«Ha» yoki «Yo‘q»</b> deb javob beriladigan savol yozadi (<b>{TURN_TIMEOUT} soniya</b>).\n"
+    f"3. Qolganlar <b>✅ Ha</b> yoki <b>❌ Yo‘q</b> deb ovoz beradi (<b>{VOTE_TIMEOUT} soniya</b>).\n"
+    "4. Kimligingizni topganingizda navbatingizda <b>«💡 Javobni topdim»</b> ni bosing va javobni yozing!\n"
+    f"5. Ketma-ket <b>{MAX_MISSED_TURNS} marta</b> navbatni o‘tkazgan o‘yinchi <b>o‘yindan chiqariladi</b>.\n"
     "6. <b>Oxirgi 1 kishi</b> topolmay qolganda o‘yin tugaydi va o‘sha o‘yinchi <b>yutqazgan</b> deb e’lon qilinadi.\n\n"
-    "🏆 <b>Kuboklar va 💎 Olmos do‘koni:</b>\n"
-    "• Asosiy reyting (/top) <b>🏆 Kuboklar</b> bo‘yicha aniqlanadi.\n"
-    "• G‘alabalar, kunlik bonus va <b>@menkimman1oyini</b> / <b>@menkimmanofficial</b> a’zoligi uchun <b>💎 Olmos</b> beriladi.\n"
-    "• Do‘kon (/shop): <b>💡 Maslahat</b>, <b>🔄 Rolni almashtirish</b>, <b>⚡ 2x Mukofot</b> va <b>Unvonlar</b>.\n\n"
-    "⚙️ <b>Guruhda o‘ynash tartibi:</b>\n"
-    "• Avval shu yerda menga bir marta /start bosgan bo‘ling.\n"
-    "• Meni guruhga qo‘shing va guruhda /newgame yuboring.\n"
-    "• Rejimni tanlang, O‘g‘il bola yoki Qiz bola tugmasi orqali qo‘shiling (qiz bolalarga sportchilar tushmaydi).\n"
-    "• /startgame bosib o‘yinni boshlang, to‘xtatish uchun /endgame, davom ettirish uchun /continue yuboring.\n"
-    "• Statistika va iqtisodiyot: /groupstat, /perstat, /profil, /shop, /bonus, /top."
+    "🔒 <b>Kirish shartlari:</b>\n"
+    "• Har bir o‘yinchi botga <b>/start</b> bosgan va <b>@menkimman1oyini</b> kanaliga obuna bo‘lgan bo‘lishi kerak.\n"
+    "• Guruh orqali boshlansa, bot o‘sha guruhda bo‘lishi shart.\n"
+    "• App ichida barcha o‘yinchilar <b>erkin chat</b> yozishi mumkin."
 )
 
 START_TEXT = (
     "🎭 <b>«Men Kimman?» o‘yiniga xush kelibsiz!</b>\n\n"
-    "Guruhda do‘stlaringiz bilan savol-javob qilib o‘z kimligingizni toping, <b>🏆 Kubok</b> va <b>💎 Olmos</b> yig‘ing!\n\n"
-    "🆕 <b>Yangiliklar:</b>\n"
-    "• 🇺🇿 <b>O‘zbekiston olami</b>, 🌍 <b>Mashhur shaxslar</b> va 📦 <b>Jonsiz narsalar</b> bo‘limlari\n"
-    "• 🏆 Kuboklar reytingi + /perstat saqlandi, 💎 Olmoslar do‘kon va bonuslar uchun\n"
-    "• 🛒 <b>Do‘kon:</b> 💡 Sirli maslahat, 🔄 Rolni almashtirish, ⚡ 2x mukofot va Unvonlar\n\n"
-    "📢 Yangiliklar va murojaat: @menkimman1oyini | 👥 Guruh: @menkimmanofficial\n"
+    "Pastdagi <b>«🎮 Mini Appni ochish»</b> tugmasi orqali o‘yinga kiring, xona yarating yoki do‘stlaringiz xonasiga qo‘shiling!\n\n"
+    "📌 <b>Muhim shartlar:</b>\n"
+    "• Barcha o‘yinchilar botga <b>/start</b> bosgan va <b>@menkimman1oyini</b> kanaliga obuna bo‘lgan bo‘lishi kerak.\n"
+    "• Guruhda o‘ynash uchun bot o‘sha guruhda bo‘lishi shart.\n"
+    "• App ichida oddiy chat doim ochiq — navbatingiz bo‘lmasa ham yozishingiz mumkin!\n\n"
+    "📢 Kanal: @menkimman1oyini | 👥 Guruh: @menkimmanofficial\n"
     "📖 Qoidalar uchun /help buyrug‘ini bosing."
 )
 
 
-def start_kb() -> InlineKeyboardMarkup:
+def webapp_url_with_params(room_id: str | None = None, group_id: int | None = None) -> str:
+    sep = "&" if "?" in WEBAPP_URL else "?"
+    params = []
+    if room_id:
+        params.append(f"room={urllib.parse.quote(room_id)}")
+    if group_id is not None:
+        params.append(f"group_id={group_id}")
+    return f"{WEBAPP_URL}{sep}{'&'.join(params)}" if params else WEBAPP_URL
+
+
+def start_kb(room_id: str | None = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(
+                text="🎮 Mini Appni ochish",
+                web_app=WebAppInfo(url=webapp_url_with_params(room_id=room_id)),
+            )
+        ],
         [
             InlineKeyboardButton(text="💎 Profil va Balans", callback_data="menu:profil"),
             InlineKeyboardButton(text="🛒 Olmos Do‘koni", callback_data="menu:shop"),
@@ -1271,7 +556,7 @@ def start_kb() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL),
-            InlineKeyboardButton(text="📢 Kanal", url=CHANNEL_URL),
+            InlineKeyboardButton(text="📢 Kanal", url="https://t.me/menkimman1oyini"),
         ],
     ])
 
@@ -1460,7 +745,7 @@ def format_summary(players: dict) -> str:
     return "\n".join(lines)
 
 
-async def finalize_remaining_losers(chat_id: int, game: dict):
+async def finalize_remaining_losers(chat_id: int | None, game: dict):
     for uid, p in game["players"].items():
         if not p.get("guessed") and not p.get("eliminated") and not p.get("settled"):
             p["settled"] = True
@@ -1473,6 +758,858 @@ async def finalize_remaining_losers(chat_id: int, game: dict):
             record_game_participation(uid, won=False)
 
 
+# ================= MINI APP XONALAR TIZIMI =================
+def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str = "chat"):
+    msgs = room.setdefault("chat", [])
+    msgs.append({
+        "id": len(msgs) + 1,
+        "uid": uid,
+        "name": name,
+        "text": text,
+        "kind": kind,
+        "ts": int(time.time()),
+    })
+    if len(msgs) > 80:
+        room["chat"] = msgs[-80:]
+
+
+def cancel_room_timer(room: dict):
+    task = room.get("timer_task")
+    if task and not task.done() and task is not asyncio.current_task():
+        task.cancel()
+    room["timer_task"] = None
+
+
+def room_current_uid(room: dict) -> int | None:
+    if not room.get("order"):
+        return None
+    return room["order"][room["turn_idx"] % len(room["order"])]
+
+
+async def room_turn_timer(room_id: str, turn_seq: int):
+    try:
+        await asyncio.sleep(TURN_TIMEOUT)
+    except asyncio.CancelledError:
+        return
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or room["status"] != "playing":
+            return
+        if room["turn_seq"] != turn_seq or room["phase"] != "waiting_question":
+            return
+
+        uid = room_current_uid(room)
+        if uid is None or uid not in room["players"]:
+            return
+
+        player = room["players"][uid]
+        player["missed_turns"] = player.get("missed_turns", 0) + 1
+        name = player["name"]
+
+        if player["missed_turns"] >= MAX_MISSED_TURNS:
+            player["eliminated"] = True
+            if not player.get("settled"):
+                player["settled"] = True
+                player["trophies_delta"] = -5
+                player["diamonds_delta"] = 3
+                add_trophies(uid, -5)
+                add_diamonds(uid, 3)
+                record_game_participation(uid, won=False)
+            add_room_chat(
+                room,
+                None,
+                "Tizim",
+                f"🚫 {name} ketma-ket {MAX_MISSED_TURNS} marta navbatni o‘tkazib yubordi va o‘yindan chiqarildi! Rol: {player['role']}",
+                "system",
+            )
+        else:
+            add_room_chat(
+                room,
+                None,
+                "Tizim",
+                f"⏱️ {name} {TURN_TIMEOUT}s ichida savol bermadi ({player['missed_turns']}/{MAX_MISSED_TURNS}). Navbat keyingisiga o‘tadi.",
+                "system",
+            )
+
+        await room_advance_turn_unlocked(room_id, room)
+
+
+async def room_vote_timer(room_id: str, turn_seq: int):
+    try:
+        await asyncio.sleep(VOTE_TIMEOUT)
+    except asyncio.CancelledError:
+        return
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or room["status"] != "playing":
+            return
+        if room["turn_seq"] != turn_seq or not room["phase"].startswith("voting_"):
+            return
+
+        await room_resolve_votes_unlocked(room_id, room, auto_timeout=True)
+
+
+async def room_advance_turn_unlocked(room_id: str, room: dict):
+    cancel_room_timer(room)
+    if room["status"] != "playing" or not room["order"]:
+        return
+
+    active = [uid for uid in room["order"] if not is_player_out(room["players"][uid])]
+    if len(active) <= 1:
+        await finalize_remaining_losers(room.get("group_id"), room)
+        room["status"] = "finished"
+        room["phase"] = "finished"
+        room["deadline"] = 0
+        if len(active) == 1:
+            loser = room["players"][active[0]]
+            add_room_chat(
+                room,
+                None,
+                "Tizim",
+                f"🏁 O‘yin tugadi! Oxirida qolib yutqazgan: {loser['name']} ({loser['role']}).",
+                "system",
+            )
+        else:
+            add_room_chat(room, None, "Tizim", "🏁 O‘yin yakunlandi!", "system")
+        return
+
+    room["turn_idx"] = (room["turn_idx"] + 1) % len(room["order"])
+    while is_player_out(room["players"][room["order"][room["turn_idx"]]]):
+        room["turn_idx"] = (room["turn_idx"] + 1) % len(room["order"])
+
+    room["turn_seq"] += 1
+    turn_seq = room["turn_seq"]
+    room["phase"] = "waiting_question"
+    room["current_question"] = None
+    room["guess_text"] = None
+    room["votes"] = {}
+    room["deadline"] = time.time() + TURN_TIMEOUT
+
+    cur_name = room["players"][room_current_uid(room)]["name"]
+    add_room_chat(room, None, "Tizim", f"🎤 Navbat: {cur_name} ({TURN_TIMEOUT}s)", "system")
+    room["timer_task"] = asyncio.create_task(room_turn_timer(room_id, turn_seq))
+
+
+async def room_resolve_votes_unlocked(room_id: str, room: dict, auto_timeout: bool = False):
+    cancel_room_timer(room)
+    phase = room["phase"]
+    if not phase.startswith("voting_"):
+        return
+
+    asker_id = room_current_uid(room)
+    if asker_id is None or asker_id not in room["players"]:
+        await room_advance_turn_unlocked(room_id, room)
+        return
+
+    asker = room["players"][asker_id]
+    note = " (vaqt tugadi)" if auto_timeout else ""
+
+    if phase == "voting_question":
+        yes_cnt = sum(1 for v in room["votes"].values() if v == "yes")
+        no_cnt = sum(1 for v in room["votes"].values() if v == "no")
+        if yes_cnt == 0 and no_cnt == 0:
+            verdict = "🤷 Ovoz berilmadi"
+        elif yes_cnt > no_cnt:
+            verdict = "✅ HA"
+        elif no_cnt > yes_cnt:
+            verdict = "❌ YO‘Q"
+        else:
+            verdict = "⚖️ TENG"
+
+        add_room_chat(
+            room,
+            None,
+            "Tizim",
+            f"📊 {asker['name']} savoliga javob{note}: «{room['current_question']}» → {verdict} (Ha: {yes_cnt} | Yo‘q: {no_cnt})",
+            "system",
+        )
+        await room_advance_turn_unlocked(room_id, room)
+
+    elif phase == "voting_guess":
+        win_cnt = sum(1 for v in room["votes"].values() if v == "win")
+        lose_cnt = sum(1 for v in room["votes"].values() if v == "lose")
+
+        if win_cnt > lose_cnt:
+            asker["guessed"] = True
+            pts = max(1, len(room["players"]) - room["guessed_count"])
+            rank_idx = room["guessed_count"]
+            room["guessed_count"] += 1
+            asker["points"] = asker.get("points", 0) + pts
+            add_points(
+                asker_id,
+                pts,
+                chat_id=room.get("group_id"),
+                full_name=asker.get("name"),
+                username=asker.get("username"),
+            )
+
+            base_trophies = 25 if rank_idx == 0 else (15 if rank_idx == 1 else 10)
+            base_diamonds = 15 if rank_idx == 0 else (8 if rank_idx == 1 else 5)
+            inv = get_user_inv(str(asker_id))
+            mult = 1
+            if inv.get("double", 0) > 0:
+                inv["double"] -= 1
+                mult = 2
+                save_stats(stats_data)
+
+            t_gain = base_trophies * mult
+            d_gain = base_diamonds * mult
+            asker["trophies_delta"] = t_gain
+            asker["diamonds_delta"] = d_gain
+            asker["settled"] = True
+            add_trophies(asker_id, t_gain)
+            add_diamonds(asker_id, d_gain)
+            record_game_participation(asker_id, won=True)
+
+            add_room_chat(
+                room,
+                None,
+                "Tizim",
+                f"🏆 {asker['name']} TOPDI! Javobi: {asker['role']} (+{pts} ball, +{t_gain} 🏆, +{d_gain} 💎){note}",
+                "system",
+            )
+        else:
+            add_room_chat(
+                room,
+                None,
+                "Tizim",
+                f"❌ {asker['name']} topa olmadi ({room['guess_text']}). Topdi: {win_cnt} | Topmadi: {lose_cnt}{note}",
+                "system",
+            )
+        await room_advance_turn_unlocked(room_id, room)
+
+
+def serialize_room_for_user(room: dict, uid: int) -> dict:
+    mode_key = room.get("mode", "random")
+    mode_title, _ = MODE_POOLS.get(mode_key, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    cur_uid = room_current_uid(room)
+    is_playing = room.get("status") == "playing"
+
+    players_list = []
+    for pid in room.get("order", list(room.get("players", {}).keys())):
+        p = room["players"].get(pid)
+        if not p:
+            continue
+        is_self = pid == uid
+        show_role = (not is_self) or (room.get("status") == "finished")
+        players_list.append({
+            "uid": pid,
+            "name": p["name"],
+            "gender": p.get("gender", "male"),
+            "is_self": is_self,
+            "is_turn": is_playing and pid == cur_uid,
+            "guessed": bool(p.get("guessed")),
+            "eliminated": bool(p.get("eliminated")),
+            "points": p.get("points", 0),
+            "trophies_delta": p.get("trophies_delta", 0),
+            "diamonds_delta": p.get("diamonds_delta", 0),
+            "role": p["role"] if show_role else None,
+            "desc": p["desc"] if show_role else None,
+            "hint": p.get("hint") if is_self else None,
+        })
+
+    uid_str = str(uid)
+    inv = get_user_inv(uid_str)
+    rem_sec = max(0, int((room.get("deadline") or 0) - time.time()))
+
+    return {
+        "room_id": room["room_id"],
+        "creator_id": room["creator_id"],
+        "group_id": room.get("group_id"),
+        "group_title": room.get("group_title"),
+        "mode": mode_key,
+        "mode_title": mode_title,
+        "status": room["status"],
+        "phase": room.get("phase", "lobby"),
+        "turn_uid": cur_uid,
+        "is_my_turn": is_playing and cur_uid == uid,
+        "current_question": room.get("current_question"),
+        "guess_text": room.get("guess_text"),
+        "votes": {
+            "yes": sum(1 for v in room.get("votes", {}).values() if v == "yes"),
+            "no": sum(1 for v in room.get("votes", {}).values() if v == "no"),
+            "win": sum(1 for v in room.get("votes", {}).values() if v == "win"),
+            "lose": sum(1 for v in room.get("votes", {}).values() if v == "lose"),
+            "my_vote": room.get("votes", {}).get(uid),
+        },
+        "rem_sec": rem_sec,
+        "players": players_list,
+        "chat": room.get("chat", [])[-50:],
+        "inventory": {
+            "hints": inv.get("hints", 0),
+            "rerolls": inv.get("rerolls", 0),
+            "double": inv.get("double", 0),
+        },
+        "diamonds": stats_data["diamonds"].get(uid_str, 0),
+        "trophies": stats_data["trophies"].get(uid_str, 0),
+    }
+
+
+def verify_telegram_init_data(init_data_raw: str) -> dict | None:
+    if not init_data_raw:
+        return None
+    parsed = dict(urllib.parse.parse_qsl(init_data_raw, keep_blank_values=True))
+    received_hash = parsed.pop("hash", None)
+    if not received_hash:
+        return None
+
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+    computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    if not hmac.compare_digest(computed_hash, received_hash):
+        return None
+
+    user_json = parsed.get("user")
+    if not user_json:
+        return None
+    try:
+        user_obj = json.loads(user_json)
+        uid = int(user_obj["id"])
+        full_name = " ".join(
+            part for part in [user_obj.get("first_name"), user_obj.get("last_name")] if part
+        ).strip() or (user_obj.get("username") or "O‘yinchi")
+        return {
+            "id": uid,
+            "full_name": full_name,
+            "username": user_obj.get("username") or "",
+        }
+    except Exception:
+        return None
+
+
+async def authenticate_request(request: web.Request) -> dict | None:
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    if not init_data and request.can_read_body:
+        try:
+            body = await request.json()
+            init_data = body.get("initData", "")
+        except Exception:
+            pass
+    user = verify_telegram_init_data(init_data)
+    if user:
+        record_user(user["id"], user["full_name"], user["username"])
+    return user
+
+
+async def ensure_player_eligibility(uid: int, group_id: int | None = None) -> tuple[bool, str, dict]:
+    sub_ok = await check_channel_subscribed(uid)
+    started_ok = has_started_bot(uid)
+    group_ok = True
+    group_title = None
+
+    if group_id is not None:
+        group_ok = await check_bot_in_group(group_id)
+        try:
+            g_chat = await bot.get_chat(group_id)
+            group_title = getattr(g_chat, "title", None) or "Guruh"
+        except Exception:
+            group_title = "Guruh"
+
+    me = await bot.get_me()
+    ok = sub_ok and started_ok and group_ok
+    return ok, "", {
+        "ok": ok,
+        "started_bot": started_ok,
+        "subscribed_channel": sub_ok,
+        "bot_in_group": group_ok,
+        "group_title": group_title,
+        "channel_username": BONUS_CHANNEL_CHAT,
+        "channel_url": "https://t.me/menkimman1oyini",
+        "bot_username": me.username,
+    }
+
+
+# ================= HTTP API HANDLERS =================
+async def api_state(request: web.Request) -> web.Response:
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Telegram autentifikatsiyasi o‘tmadi."}, status=401)
+
+    uid = user["id"]
+    room_id = (request.query.get("room") or "").strip().upper()
+    raw_gid = request.query.get("group_id")
+    group_id = int(raw_gid) if raw_gid and raw_gid.lstrip("-").isdigit() else None
+
+    eligible, _, reqs = await ensure_player_eligibility(uid, group_id=group_id)
+    uid_str = str(uid)
+
+    top_uids = sorted(
+        set(stats_data["trophies"].keys()) | set(stats_data["scores"].keys()),
+        key=lambda u: (stats_data["trophies"].get(u, 0), stats_data["scores"].get(u, 0)),
+        reverse=True,
+    )[:10]
+    top_list = []
+    for idx, u_id in enumerate(top_uids):
+        prof = stats_data["profiles"].get(u_id, {})
+        top_list.append({
+            "rank": idx + 1,
+            "name": prof.get("name") or f"@{prof.get('username')}" if prof.get("username") else "O‘yinchi",
+            "trophies": stats_data["trophies"].get(u_id, 0),
+            "diamonds": stats_data["diamonds"].get(u_id, 0),
+            "points": stats_data["scores"].get(u_id, 0),
+        })
+
+    room_payload = None
+    if room_id and room_id in rooms:
+        async with get_room_lock(room_id):
+            if room_id in rooms:
+                room_payload = serialize_room_for_user(rooms[room_id], uid)
+
+    return web.json_response({
+        "ok": True,
+        "eligible": eligible,
+        "requirements": reqs,
+        "user": {
+            "id": uid,
+            "name": user["full_name"],
+            "username": user["username"],
+            "title": get_active_title_label(uid_str),
+            "trophies": stats_data["trophies"].get(uid_str, 0),
+            "diamonds": stats_data["diamonds"].get(uid_str, 0),
+            "points": stats_data["scores"].get(uid_str, 0),
+            "wins": stats_data["wins"].get(uid_str, 0),
+            "games_played": stats_data["games_played"].get(uid_str, 0),
+            "inventory": get_user_inv(uid_str),
+            "sub_bonus_claimed": uid_str in stats_data["sub_bonus_claimed"],
+            "daily_remaining_sec": max(0, int(DAILY_COOLDOWN_SEC - (time.time() - stats_data["last_daily"].get(uid_str, 0)))),
+        },
+        "modes": [
+            {"key": k, "title": v[0], "goal": get_mode_goal(k)}
+            for k, v in MODE_POOLS.items()
+        ],
+        "shop": {
+            "hint_cost": HINT_COST,
+            "reroll_cost": REROLL_COST,
+            "double_cost": DOUBLE_COST,
+            "titles": [{"key": k, "label": lbl, "price": pr} for k, lbl, pr in TITLES_CATALOG],
+            "owned_titles": stats_data["titles"].get(uid_str, []),
+            "active_title": stats_data["active_title"].get(uid_str),
+        },
+        "top": top_list,
+        "room": room_payload,
+    })
+
+
+async def api_room_create(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    record_user(uid, user["full_name"], user["username"])
+    raw_gid = body.get("group_id")
+    group_id = int(raw_gid) if raw_gid is not None and str(raw_gid).lstrip("-").isdigit() else None
+
+    eligible, _, reqs = await ensure_player_eligibility(uid, group_id=group_id)
+    if not eligible:
+        return web.json_response({"ok": False, "error": "Avval /start bosing va kanalga obuna bo‘ling.", "requirements": reqs}, status=403)
+
+    mode = body.get("mode", "random")
+    if mode not in MODE_POOLS:
+        mode = "random"
+    gender = "female" if body.get("gender") == "female" else "male"
+
+    room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
+    while room_id in rooms:
+        room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
+
+    group_title = reqs.get("group_title")
+    rooms[room_id] = {
+        "room_id": room_id,
+        "creator_id": uid,
+        "group_id": group_id,
+        "group_title": group_title,
+        "mode": mode,
+        "status": "lobby",
+        "phase": "lobby",
+        "players": {
+            uid: {
+                "name": user["full_name"],
+                "username": user["username"],
+                "gender": gender,
+                "role": "",
+                "desc": "",
+                "hint": None,
+                "guessed": False,
+                "eliminated": False,
+                "missed_turns": 0,
+                "points": 0,
+                "trophies_delta": 0,
+                "diamonds_delta": 0,
+                "settled": False,
+            }
+        },
+        "order": [uid],
+        "turn_idx": 0,
+        "turn_seq": 0,
+        "guessed_count": 0,
+        "current_question": None,
+        "guess_text": None,
+        "votes": {},
+        "deadline": 0,
+        "timer_task": None,
+        "chat": [
+            {
+                "id": 1,
+                "uid": None,
+                "name": "Tizim",
+                "text": f"🏠 Xona #{room_id} yaratildi! Do‘stlaringizni taklif qiling.",
+                "kind": "system",
+                "ts": int(time.time()),
+            }
+        ],
+    }
+
+    me = await bot.get_me()
+    invite_link = f"https://t.me/{me.username}?start=room_{room_id}"
+    return web.json_response({
+        "ok": True,
+        "room_id": room_id,
+        "invite_link": invite_link,
+        "room": serialize_room_for_user(rooms[room_id], uid),
+    })
+
+
+async def api_room_join(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    record_user(uid, user["full_name"], user["username"])
+    room_id = (body.get("room_id") or "").strip().upper()
+    if not room_id or room_id not in rooms:
+        return web.json_response({"ok": False, "error": "Bunday xona topilmadi."}, status=404)
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room:
+            return web.json_response({"ok": False, "error": "Xona yopilgan."}, status=404)
+
+        eligible, _, reqs = await ensure_player_eligibility(uid, group_id=room.get("group_id"))
+        if not eligible:
+            return web.json_response({"ok": False, "error": "Kirish shartlari bajarilmagan.", "requirements": reqs}, status=403)
+
+        gender = "female" if body.get("gender") == "female" else "male"
+        if uid not in room["players"]:
+            if room["status"] != "lobby":
+                return web.json_response({"ok": False, "error": "O‘yin allaqachon boshlangan."}, status=400)
+            room["players"][uid] = {
+                "name": user["full_name"],
+                "username": user["username"],
+                "gender": gender,
+                "role": "",
+                "desc": "",
+                "hint": None,
+                "guessed": False,
+                "eliminated": False,
+                "missed_turns": 0,
+                "points": 0,
+                "trophies_delta": 0,
+                "diamonds_delta": 0,
+                "settled": False,
+            }
+            room["order"].append(uid)
+            add_room_chat(room, None, "Tizim", f"➕ {user['full_name']} o‘yinga qo‘shildi!", "system")
+
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+async def api_room_start(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    room_id = (body.get("room_id") or "").strip().upper()
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room:
+            return web.json_response({"ok": False, "error": "Xona topilmadi."}, status=404)
+        if room["creator_id"] != uid and uid != OWNER_ID:
+            return web.json_response({"ok": False, "error": "Faqat xona yaratuvchisi o‘yinni boshlay oladi."}, status=403)
+        if len(room["players"]) < 2:
+            return web.json_response({"ok": False, "error": "Kamida 2 o‘yinchi kerak."}, status=400)
+
+        _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
+        pids = list(room["order"])
+        random.shuffle(pids)
+        used_roles = set()
+        sorted_pids = sorted(pids, key=lambda u: 0 if room["players"][u]["gender"] == "female" else 1)
+
+        for p_uid in sorted_pids:
+            gender = room["players"][p_uid]["gender"]
+            if gender == "female":
+                cands = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
+                if not cands:
+                    cands = [r for r in pool if r[0] not in used_roles]
+            else:
+                cands = [r for r in pool if r[0] not in used_roles]
+            if not cands:
+                cands = list(pool)
+            role, desc, _ = random.choice(cands)
+            used_roles.add(role)
+            room["players"][p_uid].update({
+                "role": role,
+                "desc": desc,
+                "hint": None,
+                "guessed": False,
+                "eliminated": False,
+                "missed_turns": 0,
+                "trophies_delta": 0,
+                "diamonds_delta": 0,
+                "settled": False,
+            })
+
+        room["order"] = pids
+        room["turn_idx"] = 0
+        room["turn_seq"] = 1
+        room["guessed_count"] = 0
+        room["status"] = "playing"
+        room["phase"] = "waiting_question"
+        room["current_question"] = None
+        room["guess_text"] = None
+        room["votes"] = {}
+        room["deadline"] = time.time() + TURN_TIMEOUT
+
+        first_name = room["players"][pids[0]]["name"]
+        add_room_chat(room, None, "Tizim", f"🚀 O‘yin boshlandi! Birinchi navbat: {first_name}", "system")
+        cancel_room_timer(room)
+        room["timer_task"] = asyncio.create_task(room_turn_timer(room_id, room["turn_seq"]))
+
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+async def api_room_chat(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    room_id = (body.get("room_id") or "").strip().upper()
+    text = (body.get("text") or "").strip()
+    if not text:
+        return web.json_response({"ok": False, "error": "Xabar bo‘sh bo‘lmasligi kerak."}, status=400)
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or uid not in room["players"]:
+            return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
+        add_room_chat(room, uid, room["players"][uid]["name"], text[:400], "chat")
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+async def api_room_action(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    room_id = (body.get("room_id") or "").strip().upper()
+    action = body.get("action", "")
+    text = (body.get("text") or "").strip()
+
+    async with get_room_lock(room_id):
+        room = rooms.get(room_id)
+        if not room or room["status"] != "playing":
+            return web.json_response({"ok": False, "error": "Faol o‘yin topilmadi."}, status=400)
+        if uid not in room["players"]:
+            return web.json_response({"ok": False, "error": "Siz bu xonada emassiz."}, status=403)
+
+        cur_uid = room_current_uid(room)
+        phase = room["phase"]
+
+        if action == "ask_question":
+            if uid != cur_uid or phase != "waiting_question":
+                return web.json_response({"ok": False, "error": "Hozir savol berish navbatingiz emas."}, status=400)
+            if not text:
+                return web.json_response({"ok": False, "error": "Savol matnini kiriting."}, status=400)
+            cancel_room_timer(room)
+            room["players"][uid]["missed_turns"] = 0
+            room["phase"] = "voting_question"
+            room["current_question"] = text[:300]
+            room["votes"] = {}
+            room["deadline"] = time.time() + VOTE_TIMEOUT
+            add_room_chat(room, uid, room["players"][uid]["name"], f"❓ Savol: {room['current_question']}", "question")
+            room["timer_task"] = asyncio.create_task(room_vote_timer(room_id, room["turn_seq"]))
+
+        elif action == "submit_guess":
+            if uid != cur_uid or phase != "waiting_question":
+                return web.json_response({"ok": False, "error": "Hozir javob aytish navbatingiz emas."}, status=400)
+            if not text:
+                return web.json_response({"ok": False, "error": "Taxminingizni yozing."}, status=400)
+            cancel_room_timer(room)
+            room["players"][uid]["missed_turns"] = 0
+            room["phase"] = "voting_guess"
+            room["guess_text"] = text[:200]
+            room["votes"] = {}
+            room["deadline"] = time.time() + VOTE_TIMEOUT
+            add_room_chat(room, uid, room["players"][uid]["name"], f"💡 Javobni topdim! Taxmin: {room['guess_text']}", "guess")
+            room["timer_task"] = asyncio.create_task(room_vote_timer(room_id, room["turn_seq"]))
+
+        elif action == "vote":
+            vote_val = body.get("vote")
+            if phase == "voting_question" and vote_val in ("yes", "no"):
+                pass
+            elif phase == "voting_guess" and vote_val in ("win", "lose"):
+                pass
+            else:
+                return web.json_response({"ok": False, "error": "Ovoz berish hozir faol emas."}, status=400)
+            if uid == cur_uid or is_player_out(room["players"][uid]):
+                return web.json_response({"ok": False, "error": "Siz ovoz bera olmaysiz."}, status=403)
+            room["votes"][uid] = vote_val
+            active_voters = [
+                p_id for p_id in room["order"]
+                if p_id != cur_uid and not is_player_out(room["players"][p_id])
+            ]
+            if active_voters and all(v_id in room["votes"] for v_id in active_voters):
+                await room_resolve_votes_unlocked(room_id, room, auto_timeout=False)
+
+        elif action == "use_hint":
+            uid_str = str(uid)
+            inv = get_user_inv(uid_str)
+            if inv.get("hints", 0) <= 0:
+                return web.json_response({"ok": False, "error": "Maslahatingiz yo‘q."}, status=400)
+            p = room["players"][uid]
+            pool_title = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
+            p["hint"] = get_role_hint(p["role"], p["desc"], pool_title)
+            inv["hints"] -= 1
+            save_stats(stats_data)
+
+        elif action == "use_reroll":
+            uid_str = str(uid)
+            inv = get_user_inv(uid_str)
+            if inv.get("rerolls", 0) <= 0:
+                return web.json_response({"ok": False, "error": "Rol almashtirish imkoniyatingiz yo‘q."}, status=400)
+            p = room["players"][uid]
+            _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
+            used = {pl.get("role") for pl in room["players"].values() if pl.get("role")}
+            if p.get("gender") == "female":
+                cands = [r for r in pool if r[2] != "sport" and r[0] not in used]
+            else:
+                cands = [r for r in pool if r[0] not in used]
+            if not cands:
+                cands = list(pool)
+            new_role, new_desc, _ = random.choice(cands)
+            p["role"] = new_role
+            p["desc"] = new_desc
+            p["hint"] = None
+            inv["rerolls"] -= 1
+            save_stats(stats_data)
+            add_room_chat(room, None, "Tizim", f"🔄 {p['name']} rolini almashtirdi!", "system")
+
+        elif action == "end_room":
+            if room["creator_id"] != uid and uid != OWNER_ID:
+                return web.json_response({"ok": False, "error": "Faqat xona egasi o‘yinni tugata oladi."}, status=403)
+            cancel_room_timer(room)
+            room["status"] = "finished"
+            room["phase"] = "finished"
+            room["deadline"] = 0
+            add_room_chat(room, None, "Tizim", "🛑 Xona egasi o‘yinni yakunladi.", "system")
+
+        else:
+            return web.json_response({"ok": False, "error": "Noma’lum amal."}, status=400)
+
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+async def api_shop_buy(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    uid_str = str(uid)
+    item = body.get("item", "")
+    diamonds = stats_data["diamonds"].get(uid_str, 0)
+    inv = get_user_inv(uid_str)
+    owned_titles = stats_data["titles"].setdefault(uid_str, [])
+
+    if item == "hint":
+        if diamonds < HINT_COST:
+            return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({HINT_COST} 💎 kerak)."}, status=400)
+        add_diamonds(uid, -HINT_COST)
+        inv["hints"] = inv.get("hints", 0) + 1
+        save_stats(stats_data)
+    elif item == "reroll":
+        if diamonds < REROLL_COST:
+            return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({REROLL_COST} 💎 kerak)."}, status=400)
+        add_diamonds(uid, -REROLL_COST)
+        inv["rerolls"] = inv.get("rerolls", 0) + 1
+        save_stats(stats_data)
+    elif item == "double":
+        if diamonds < DOUBLE_COST:
+            return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({DOUBLE_COST} 💎 kerak)."}, status=400)
+        add_diamonds(uid, -DOUBLE_COST)
+        inv["double"] = inv.get("double", 0) + 1
+        save_stats(stats_data)
+    else:
+        matched = next((t for t in TITLES_CATALOG if t[0] == item), None)
+        if not matched:
+            return web.json_response({"ok": False, "error": "Mahsulot topilmadi."}, status=404)
+        t_key, _, t_price = matched
+        if t_key in owned_titles:
+            stats_data["active_title"][uid_str] = t_key
+            save_stats(stats_data)
+        else:
+            if diamonds < t_price:
+                return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({t_price} 💎 kerak)."}, status=400)
+            add_diamonds(uid, -t_price)
+            owned_titles.append(t_key)
+            stats_data["active_title"][uid_str] = t_key
+            save_stats(stats_data)
+
+    return web.json_response({
+        "ok": True,
+        "diamonds": stats_data["diamonds"].get(uid_str, 0),
+        "inventory": get_user_inv(uid_str),
+        "active_title": get_active_title_label(uid_str),
+    })
+
+
+async def api_bonus_claim(request: web.Request) -> web.Response:
+    body = await request.json()
+    user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False, "error": "Autentifikatsiya xatosi."}, status=401)
+
+    uid = user["id"]
+    uid_str = str(uid)
+    kind = body.get("kind", "")
+
+    if kind == "sub":
+        if uid_str in stats_data["sub_bonus_claimed"]:
+            return web.json_response({"ok": False, "error": "Obuna bonusi allaqachon olingan."}, status=400)
+        if not await check_channel_subscribed(uid):
+            return web.json_response({"ok": False, "error": "Avval @menkimman1oyini kanaliga obuna bo‘ling!"}, status=400)
+        stats_data["sub_bonus_claimed"].append(uid_str)
+        save_stats(stats_data)
+        add_diamonds(uid, SUB_BONUS_DIAMONDS)
+        return web.json_response({"ok": True, "msg": f"+{SUB_BONUS_DIAMONDS} 💎 olmos berildi!", "diamonds": stats_data["diamonds"].get(uid_str, 0)})
+
+    elif kind == "daily":
+        last_d = stats_data["last_daily"].get(uid_str, 0)
+        rem = int(DAILY_COOLDOWN_SEC - (time.time() - last_d))
+        if rem > 0:
+            return web.json_response({"ok": False, "error": f"Kunlik bonus hali ochilmadi ({rem // 3600}s {(rem % 3600) // 60}m)."}, status=400)
+        stats_data["last_daily"][uid_str] = time.time()
+        save_stats(stats_data)
+        add_diamonds(uid, DAILY_BONUS_DIAMONDS)
+        return web.json_response({"ok": True, "msg": f"+{DAILY_BONUS_DIAMONDS} 💎 kunlik bonus berildi!", "diamonds": stats_data["diamonds"].get(uid_str, 0)})
+
+    return web.json_response({"ok": False, "error": "Noma’lum bonus turi."}, status=400)
+
+
+# ================= GURUH O'YIN FUNKSIYALARI =================
 async def advance_turn(chat_id: int, chat_title: str):
     game = games.get(chat_id)
     if not game or game["status"] != "playing":
@@ -1850,8 +1987,20 @@ async def build_top_text() -> str:
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     u = message.from_user
-    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
-    await message.answer(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
+    record_user(u.id if u else None, u.full_name if u else None, u.username if u else None, started_bot=True)
+
+    room_id = None
+    if message.text:
+        parts = message.text.strip().split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("room_"):
+            room_id = parts[1][5:].strip().upper()
+
+    sub_ok = await check_channel_subscribed(u.id) if u else False
+    sub_note = (
+        "\n\n⚠️ <b>@menkimman1oyini</b> kanaliga hali obuna bo‘lmagansiz! O‘ynash uchun avval kanalga obuna bo‘ling."
+        if not sub_ok else ""
+    )
+    await message.answer(START_TEXT + sub_note, reply_markup=start_kb(room_id=room_id), parse_mode="HTML")
 
 
 @dp.message(Command("help"))
@@ -2008,14 +2157,8 @@ async def on_bonus_cb(callback: CallbackQuery):
             await callback.answer("Bu bonus allaqachon olingan!", show_alert=True)
             return
 
-        ch_ok = False
+        ch_ok = await check_channel_subscribed(uid)
         gr_ok = False
-        try:
-            m_ch = await bot.get_chat_member(BONUS_CHANNEL_CHAT, uid)
-            ch_ok = getattr(m_ch, "status", None) in ("member", "administrator", "creator")
-        except Exception:
-            ch_ok = False
-
         try:
             m_gr = await bot.get_chat_member(BONUS_GROUP_CHAT, uid)
             gr_ok = getattr(m_gr, "status", None) in ("member", "administrator", "creator")
@@ -2163,7 +2306,7 @@ async def on_use_reroll(callback: CallbackQuery):
 async def cmd_stats(message: Message):
     if not message.from_user or message.from_user.id != OWNER_ID:
         return
-    active_games = len(games)
+    active_games = len(games) + len(rooms)
     total_users = len(stats_data["users"])
     total_groups = len(stats_data["groups"])
     top_scores = sorted(stats_data["scores"].items(), key=lambda x: x[1], reverse=True)[:10]
@@ -2179,7 +2322,7 @@ async def cmd_stats(message: Message):
         f"📊 <b>Umumiy statistika</b>\n\n"
         f"👤 Foydalanuvchilar: <b>{total_users}</b>\n"
         f"👥 Guruhlar: <b>{total_groups}</b>\n"
-        f"🎮 Faol o‘yinlar: <b>{active_games}</b>\n\n"
+        f"🎮 Faol o‘yinlar / xonalar: <b>{active_games}</b>\n\n"
         f"🏅 <b>Umumiy ballar:</b>\n{top_text}",
         parse_mode="HTML"
     )
@@ -2294,10 +2437,21 @@ async def on_admin_continue(callback: CallbackQuery):
 @dp.message(Command("newgame"))
 async def cmd_newgame(message: Message):
     if message.chat.type not in ("group", "supergroup"):
-        await message.answer("Bu buyruq guruhlarda ishlaydi.\n\n" + GUIDE_TEXT, parse_mode="HTML")
+        app_kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎮 Mini Appni ochish", web_app=WebAppInfo(url=WEBAPP_URL))]
+        ])
+        await message.answer(
+            "Mini App orqali darhol xona yaratish uchun tugmani bosing yoki guruhda /newgame yuboring:\n\n" + GUIDE_TEXT,
+            reply_markup=app_kb,
+            parse_mode="HTML",
+        )
         return
 
     if not await is_group_admin(message.chat.id, message.from_user.id if message.from_user else None):
+        return
+
+    if not await check_bot_in_group(message.chat.id):
+        await message.answer("⚠️ O‘yinni boshlash uchun avval bot ushbu guruhda bo‘lishi kerak.", parse_mode="HTML")
         return
 
     record_group(message.chat.id)
@@ -2389,7 +2543,7 @@ async def on_select_mode(callback: CallbackQuery):
         f"🎭 <b>«Men kimman?» (@{esc(me.username)}) — yangi o‘yin ochildi!</b>\n"
         f"📂 Rejim: <b>{esc(mode_title)}</b>\n"
         f"🎯 <i>Maqsad:</i> {esc(goal_line)}\n\n"
-        "1. Avval botga shaxsiy chatda /start bosing.\n"
+        "1. Avval botga shaxsiy chatda /start bosing va @menkimman1oyini kanaliga obuna bo‘ling.\n"
         "2. Pastdagi tugmalardan o‘zingizga mosini bosib qo‘shiling.\n"
         "3. Kamida 2 kishi bo‘lgach /startgame yuboring.",
         reply_markup=join_kb(),
@@ -2481,6 +2635,18 @@ async def on_join(callback: CallbackQuery):
         await callback.answer("Faol lobbi yo‘q.", show_alert=True)
         return
 
+    if not await check_bot_in_group(chat_id):
+        await callback.answer("Bot ushbu guruhda bo‘lishi shart!", show_alert=True)
+        return
+
+    if not has_started_bot(user.id):
+        await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
+        return
+
+    if not await check_channel_subscribed(user.id):
+        await callback.answer("Avval @menkimman1oyini kanaliga obuna bo‘ling!", show_alert=True)
+        return
+
     if user.id in game["players"]:
         await callback.answer("Siz allaqachon o‘yindasiz!")
         return
@@ -2537,6 +2703,10 @@ async def cmd_startgame(message: Message):
     chat_id = message.chat.id
     game = games.get(chat_id)
     if not game or game["status"] != "lobby":
+        return
+
+    if not await check_bot_in_group(chat_id):
+        await message.answer("⚠️ Bot ushbu guruhda bo‘lishi kerak.")
         return
 
     if len(game["players"]) < 2:
@@ -2833,11 +3003,48 @@ async def on_finish_vote(callback: CallbackQuery):
     await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
 
 
+@web.middleware
+async def cors_middleware(request: web.Request, handler):
+    if request.method == "OPTIONS":
+        resp = web.Response(status=200)
+    else:
+        resp = await handler(request)
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp
+
+
+async def start_web_server():
+    app = web.Application(middlewares=[cors_middleware])
+    app.router.add_get("/api/state", api_state)
+    app.router.add_post("/api/room/create", api_room_create)
+    app.router.add_post("/api/room/join", api_room_join)
+    app.router.add_post("/api/room/start", api_room_start)
+    app.router.add_post("/api/room/chat", api_room_chat)
+    app.router.add_post("/api/room/action", api_room_action)
+    app.router.add_post("/api/shop/buy", api_shop_buy)
+    app.router.add_post("/api/bonus/claim", api_bonus_claim)
+
+    if os.path.exists("index.html"):
+        async def serve_index(request: web.Request):
+            return web.FileResponse("index.html")
+        app.router.add_get("/", serve_index)
+        app.router.add_get("/app", serve_index)
+        app.router.add_get("/app/", serve_index)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, WEB_HOST, WEB_PORT)
+    await site.start()
+
+
 async def main():
     try:
         await bot.set_my_description(SHORT_BOT_DESCRIPTION)
     except Exception:
         pass
+    await start_web_server()
     await dp.start_polling(bot)
 
 
