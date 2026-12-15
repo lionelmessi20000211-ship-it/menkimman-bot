@@ -3572,6 +3572,7 @@ async def on_select_mode(callback: CallbackQuery):
     game["mode"] = mode
     game["pool"] = pool
     game["status"] = "lobby"
+    game["timer_task"] = asyncio.create_task(group_lobby_timer(chat_id, game))
 
     await callback.message.edit_text(
         f"🎭 <b>«Men kimman?» (@{esc(me.username)}) — yangi o‘yin ochildi!</b>\n"
@@ -3579,7 +3580,7 @@ async def on_select_mode(callback: CallbackQuery):
         f"🎯 <i>Maqsad:</i> {esc(goal_line)}\n\n"
         "1. Avval botga shaxsiy chatda /start bosing va @menkimman1oyini kanaliga obuna bo‘ling.\n"
         "2. Pastdagi tugmalardan o‘zingizga mosini bosib qo‘shiling.\n"
-        "3. Kamida 2 kishi bo‘lgach /startgame yuboring.",
+        "3. Kamida 2 kishi bo‘lgach /startgame yuboring. 5 daqiqada avtomatik boshlanadi; 2 tadan kam bo‘lsa bekor qilinadi.",
         reply_markup=join_kb(),
         parse_mode="HTML"
     )
@@ -3695,6 +3696,12 @@ async def on_join(callback: CallbackQuery):
         await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
         return
 
+    if games.get(chat_id) is not game or game.get("status") != "lobby":
+        await callback.answer("Lobbi yopildi.", show_alert=True)
+        return
+    if user.id in game["players"]:
+        await callback.answer("Siz allaqachon o‘yindasiz!")
+        return
     game["players"][user.id] = {
         "name": user.full_name,
         "username": user.username or "",
@@ -3720,7 +3727,7 @@ async def on_join(callback: CallbackQuery):
         f"🎭 <b>«Men kimman?» lobbisi</b> ({esc(mode_title)})\n"
         f"🎯 <i>Maqsad:</i> {esc(goal_line)}\n\n"
         f"Ishtirokchilar ({len(game['players'])}):\n{names}\n\n"
-        f"Boshlash uchun /startgame bosing.",
+        f"Boshlash uchun /startgame bosing. 5 daqiqada avtomatik boshlanadi.",
         reply_markup=join_kb(),
         parse_mode="HTML"
     )
@@ -3747,9 +3754,30 @@ async def cmd_startgame(message: Message):
         await message.answer("Kamida 2 o‘yinchi kerak.")
         return
 
+    await start_group_game(chat_id, game)
+
+
+async def group_lobby_timer(chat_id: int, game: dict):
+    try:
+        await asyncio.sleep(300)
+    except asyncio.CancelledError:
+        return
+    if games.get(chat_id) is not game or game.get("status") != "lobby":
+        return
+    if len(game["players"]) < 2:
+        games.pop(chat_id, None)
+        await bot.send_message(chat_id, "⛔ 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi. O‘yin bekor qilindi.")
+        return
+    await start_group_game(chat_id, game)
+
+
+async def start_group_game(chat_id: int, game: dict):
+    if games.get(chat_id) is not game or game.get("status") != "lobby" or len(game["players"]) < 2:
+        return
+    cancel_timer(game)
     record_group(chat_id)
     migrate_legacy_scores_to_group(chat_id)
-    safe_title = message.chat.title or game.get("chat_title") or "Guruh"
+    safe_title = game.get("chat_title") or "Guruh"
     game["chat_title"] = safe_title
 
     pool = game.get("pool") or MODE_POOLS.get(game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[1]
@@ -3806,7 +3834,7 @@ async def cmd_startgame(message: Message):
         f"{idx + 1}. {esc(game['players'][uid]['name'])}"
         for idx, uid in enumerate(pids)
     )
-    await message.answer(
+    await bot.send_message(chat_id, 
         f"🚀 <b>O‘yin boshlandi!</b> Rollar shaxsiy xabarda yuborildi.\n\n"
         f"📋 <b>Navbat tartibi:</b>\n{order_text}",
         parse_mode="HTML"
