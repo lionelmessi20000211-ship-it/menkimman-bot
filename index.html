@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Men Kimman? — Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
@@ -267,6 +267,8 @@
 body{padding-bottom:calc(100px + env(safe-area-inset-bottom));min-height:100vh}.topbar,.bottom-nav{background:var(--card);border-color:var(--border)}.topbar{gap:8px;flex-wrap:wrap}.brand{font-size:18px}.container{padding:12px;max-width:680px}.card{border:0;border-radius:16px;padding:16px}.hero{text-align:center;padding:18px 8px 24px}.hero-icon{font-size:56px;animation:float 4s ease-in-out infinite}.hero h1{font-size:28px;margin:6px 0}.hero p{color:var(--muted);margin:5px}.hero small{color:var(--accent);font-size:10px;letter-spacing:2px}@keyframes float{50%{transform:translateY(-5px)}}button{min-height:44px;border-radius:12px;background:var(--accent);color:white}button.success{background:var(--accent);color:white}button.secondary{background:var(--card-2);color:var(--text)}input,select{min-height:44px;font-size:16px}input:focus,select:focus{border-color:var(--accent)}.bottom-nav{grid-template-columns:repeat(5,1fr);padding:7px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -3px 20px #0002}.nav-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;color:var(--muted);font-size:11px;min-height:58px}.nav-btn svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.nav-btn.active{color:var(--accent);background:var(--card-2)}#nav-room svg{background:var(--accent);color:white;border-radius:50%;width:46px;height:46px;padding:11px;animation:pulse 3s infinite}@keyframes pulse{50%{box-shadow:0 0 0 5px #3390ec22}}.tab.active{animation:appear .2s ease-out}@keyframes appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}.avatar{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--accent);color:white;margin-right:8px;font-weight:700}.active-turn{border-color:var(--accent)!important;animation:pulse 2s infinite}.chat-box{max-height:55vh;min-height:180px;background-color:var(--bg);background-image:radial-gradient(#3390ec18 1px,transparent 1px);background-size:22px 22px;padding:12px}.chat-msg{align-self:flex-start;max-width:90%;background:var(--card-2);border:0;border-radius:15px 15px 15px 4px;overflow-wrap:anywhere;margin:2px 0}.chat-msg.mine{align-self:flex-end;background:#2b5278;border-radius:15px 15px 4px 15px;color:white}.chat-msg.system{align-self:center;background:var(--card-2);color:var(--muted);text-align:center;font-size:12px}.chat-meta{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}.mine .chat-meta{color:#c1ddf5}.reaction-btn{min-height:28px;background:var(--card);color:var(--text)}.reaction-row{display:none}.chat-msg.open-reactions .reaction-row,.chat-msg.has-reactions .reaction-row{display:flex}.role-box{background:var(--card-2);border-color:var(--accent)}#turnActionCard{border:1px solid var(--accent)}.timer-track{height:5px;background:var(--card-2);border-radius:10px;overflow:hidden;margin:12px 0}.timer-fill{height:100%;background:var(--accent);transition:width .4s}.result-banner{text-align:center;font-size:24px;font-weight:800;padding:20px;color:var(--gold)}.settings-btn{min-height:32px;padding:6px 10px;background:var(--card-2);color:var(--text)}.settings-panel{margin:12px auto;max-width:650px}.settings-panel label{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--border)}.settings-panel input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--accent)}.settings-panel input[type=range]{width:50%}.confetti{position:fixed;top:-20px;z-index:99;pointer-events:none;animation:fall 2s linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:0}}body.light{--bg:#e7edf3;--card:#fff;--card-2:#eef3f8;--text:#17212b;--muted:#64788b;--border:#17212b15;color-scheme:light}body.light .chat-msg.mine{background:#d9f4c7;color:#17212b}body.light .mine .chat-meta{color:#557b58}.return-game{position:fixed;bottom:calc(85px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:24;box-shadow:0 3px 15px #0004;white-space:nowrap}body.no-motion *,body.no-motion *:before,body.no-motion *:after{animation:none!important;transition:none!important}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}[hidden]{display:none!important}
 
 body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topbar,body.live-chat .bottom-nav,body.live-chat #returnGame{display:none!important}body.live-chat .container{max-width:900px;padding:0;height:100dvh;margin:auto}body.live-chat #tab-room{height:100%;animation:none}body.live-chat #activeRoomArea{height:100%;display:flex!important;flex-direction:column;gap:0;background:radial-gradient(ellipse at 10% 30%,#44218a88,transparent 45%),radial-gradient(ellipse at 95% 75%,#7024a788,transparent 45%),linear-gradient(145deg,#11133c,#101d50,#201344);color:#f4f5ff}body.live-chat #activeRoomArea>.card{margin:0;border-radius:0;background:#161b48cc;padding:8px 12px}body.live-chat #roomStatusText{font-size:11px;margin:0!important}body.live-chat #roomCreatorBtns button{min-height:30px;font-size:11px;padding:4px 8px}body.live-chat #myRoleCard{max-height:25vh;overflow:auto}body.live-chat #myRoleCard:not(.expanded)>:not(.card-title){display:none!important}body.live-chat #myRoleCard .card-title{cursor:pointer;margin:0;font-size:13px}body.live-chat #rosterCard{padding:5px 8px}body.live-chat #rosterCard>.card-title{display:none}body.live-chat #playersList{display:flex;overflow-x:auto;gap:10px}body.live-chat .player-item{flex:0 0 65px;display:flex;flex-direction:column;text-align:center;font-size:11px;padding:4px;border:1px solid transparent;background:transparent}body.live-chat .player-item>div{display:flex;flex-direction:column;align-items:center;overflow:hidden;max-width:65px}body.live-chat .player-item b{display:none}body.live-chat .player-item .avatar{margin:0;background:linear-gradient(135deg,#347cf5,#8844dc)}body.live-chat .player-item .pill{font-size:9px}body.live-chat #gameChatCard{flex:1;min-height:0;display:flex;flex-direction:column;background:transparent!important;padding:0!important}body.live-chat #gameChatCard>.card-title{display:none}body.live-chat #chatBox{flex:1;min-height:0;max-height:none;overflow:auto;background:transparent;position:relative;border:0;padding:12px;display:block}body.live-chat #chatHistory{display:flex;flex-direction:column;gap:9px}body.live-chat .chat-msg{background:#30335fdd;color:#fff;max-width:85%;padding:10px 14px;font-size:15px}body.live-chat .chat-msg.system{align-self:flex-start;text-align:left;font-size:14px}body.live-chat .chat-msg.mine{background:#225e9b}body.live-chat .chat-meta{color:#9edaff}body.live-chat #inlineActions .card{background:#25265ce8;color:#fff;border-radius:18px;margin:12px 0;padding:14px;border:1px solid #a663ff;box-shadow:0 0 18px #934bff55}body.live-chat #gameChatCard>.row{padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:#191c49;flex-wrap:nowrap}body.live-chat input{min-width:0;background:#292e59;color:white;border:1px solid #686b9a}body.live-chat button{background:linear-gradient(135deg,#268df4,#8051e9)}body.live-chat .settings-panel{position:fixed;inset:8px;overflow:auto;z-index:100;background:var(--card)}body.live-chat.light #activeRoomArea{background:linear-gradient(145deg,#dceaff,#e9ddff);color:#17212b}body.live-chat.light #activeRoomArea>.card:not(#gameChatCard){background:#ffffffdf;color:#17212b}body.live-chat.light .chat-msg{background:#fff;color:#17212b}body.live-chat.light .chat-msg.mine{background:#d4eaff;color:#17212b}body.live-chat.light .chat-meta{color:#385e91}body.live-chat.light #inlineActions .card{background:#f4edff;color:#17212b}body.live-chat.light #gameChatCard>.row{background:#e4e9ff}body.live-chat.light input{background:white;color:#17212b}body.live-chat #chatBox:before{content:'✦  ?  ♛  ◇  🎭';position:absolute;top:12%;left:5%;right:5%;font-size:clamp(28px,8vw,65px);letter-spacing:12px;opacity:.09;pointer-events:none;z-index:0}body.live-chat #chatHistory,body.live-chat #inlineActions{position:relative;z-index:1}
+
+.live-tools{display:none}body.live-chat .live-tools{display:flex;gap:5px;align-items:center}body.live-chat #roomHeader{position:relative;flex:none;display:flex;align-items:center;gap:6px;padding:5px 8px}body.live-chat #roomHeader>.row:first-child{flex:1;min-width:0;margin:0!important;flex-wrap:nowrap;gap:5px}body.live-chat #roomHeader>.row:first-child>div{min-width:0}body.live-chat #roomCodeTitle{font-size:13px;display:block}body.live-chat #roomModePill{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;font-size:10px}body.live-chat #roomTimerPill{white-space:nowrap;font-size:11px}body.live-chat #roomStatusText,body.live-chat #timerTrack{display:none!important}body.live-chat .live-tools button{min-height:36px;padding:5px 9px;font-size:12px}body.live-chat #roomCreatorBtns{display:none;position:absolute;right:8px;top:100%;z-index:30;background:var(--card);padding:8px;border-radius:12px;box-shadow:0 6px 24px #0006}body.live-chat.room-menu-open #roomCreatorBtns{display:flex}body.live-chat #myRoleCard{display:none!important}body.live-chat.roles-open #myRoleCard{display:block!important;position:absolute;top:48px;right:8px;left:8px;max-height:65%;z-index:25;overflow:auto;background:var(--card);color:var(--text);border-radius:14px;box-shadow:0 8px 30px #0008}body.live-chat #myRoleCard .card-title{padding:6px}body.live-chat #activeRoomArea{position:relative;min-height:0}body.live-chat #rosterCard{flex:none;padding:3px 6px}body.live-chat #playersList{gap:5px;scrollbar-width:thin}body.live-chat .player-item{flex:0 0 100px;padding:3px;gap:1px;margin:0;min-width:0}body.live-chat .player-item>div{max-width:100%;width:100%;gap:2px}body.live-chat .player-item .avatar{width:30px;height:30px;font-size:12px}body.live-chat .player-item .player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body.live-chat .player-item b.player-role{display:block;font-size:11px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;color:#b9dfff}body.live-chat.light .player-item b.player-role{color:#254d91}body.live-chat .player-item .pill{display:none}body.live-chat .container{height:var(--mk-height,100dvh);min-height:0;overflow:hidden}body.live-chat{height:var(--mk-height,100dvh);min-height:0}body.live-chat #chatBox{overscroll-behavior:contain;padding:8px;overflow-anchor:none}body.live-chat #inlineActions .card{padding:9px;margin:6px 0}body.live-chat #inlineActions .row{flex-wrap:nowrap;gap:6px}body.live-chat #inlineActions input,body.live-chat #chatInput{font-size:16px;min-width:0;width:0;flex:1}body.live-chat #inlineActions button{flex:none;padding:6px 10px}body.live-chat #gameChatCard>.row{flex:none;padding:6px 8px max(6px,env(safe-area-inset-bottom))}body.live-chat.keyboard-open #rosterCard{display:none}body.live-chat.keyboard-open #roomModePill{display:none}body.live-chat.keyboard-open #gameChatCard>.row{padding-bottom:6px}body.live-chat.keyboard-open.question-focus #gameChatCard>.row{display:none}body.live-chat.keyboard-open #inlineActions .card{box-shadow:none}body.live-chat #chatBox:before{position:fixed;top:35%;opacity:.13;white-space:normal;word-spacing:25px;content:'✦  ?  ♛  ◇  🎭  ✧  ?  ♛  ◇'}
 </style>
 </head>
 <body>
@@ -313,7 +315,7 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
       </div>
 
       <div id="activeRoomArea" style="display:none;">
-        <div class="card">
+        <div class="card" id="roomHeader">
           <div class="row" style="justify-content:space-between; margin-bottom:6px;">
             <div>
               <strong id="roomCodeTitle">Xona</strong>
@@ -322,7 +324,7 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
             <span class="pill" id="roomTimerPill">⏳ 0s</span>
           </div>
           <div class="timer-track" id="timerTrack"><div class="timer-fill" id="timerFill"></div></div><div id="resultBanner" class="result-banner" hidden></div><div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
-          <div class="row" id="roomCreatorBtns"></div>
+          <div class="live-tools"><button onclick="toggleRoles()" id="rolesToggle" aria-expanded="false">👁 Rollar</button><button onclick="toggleRoomMenu()" id="menuToggle" aria-expanded="false">⋮</button></div><div class="row" id="roomCreatorBtns"></div>
         </div>
 
         <div class="card" id="myRoleCard" style="display:none;">
@@ -340,11 +342,11 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
         <div class="card" id="turnActionCard" style="display:none;">
           <div class="chat-meta">🎭 Men Kimman? BOT</div><div class="card-title" id="turnPrompt">🎤 Sizning navbatingiz!</div><div class="muted">Shu yerga savolingizni yuboring.</div>
           <div class="row" style="margin-bottom:8px;">
-            <input id="questionInput" onkeydown="if(event.key==='Enter')submitQuestion()" placeholder="«Ha» yoki «Yo‘q» deb javob beriladigan savol yozing..." style="flex:1;" />
+            <input id="questionInput" onkeydown="if(event.key==='Enter')submitQuestion()" placeholder="Savolingizni yozing…" style="flex:1;" />
             <button onclick="submitQuestion()">Savol</button>
           </div>
           <div class="row">
-            <input id="guessInput" onkeydown="if(event.key==='Enter')submitGuess()" placeholder="Kimligingizni topsangiz, taxminni yozing..." style="flex:1;" />
+            <input id="guessInput" onkeydown="if(event.key==='Enter')submitGuess()" placeholder="Rolingizni taxmin qiling…" style="flex:1;" />
             <button class="gold" onclick="submitGuess()">💡 Topdim</button>
           </div>
         </div>
@@ -364,7 +366,7 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
           <div class="card-title">💬 Xona chati</div>
           <div class="chat-box" id="chatBox"><div id="chatHistory"></div><div id="inlineActions"></div></div>
           <div class="row">
-            <input id="chatInput" placeholder="Xabar yozing (navbat shart emas)..." style="flex:1;" onkeydown="if(event.key==='Enter') sendChat()" />
+            <input id="chatInput" placeholder="Xabar yozing…" style="flex:1;" onkeydown="if(event.key==='Enter') sendChat()" />
             <button onclick="sendChat()">Yuborish</button>
           </div>
         </div>
@@ -588,6 +590,7 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
       const lobbyCard = document.getElementById("lobbySetupCard");
       const activeArea = document.getElementById("activeRoomArea");
       document.body.classList.toggle("live-chat",room?.status === "playing");
+      if(room?.status !== "playing"){document.body.classList.remove("roles-open","room-menu-open","keyboard-open");}
       if(room?.status === "playing" && !document.getElementById("tab-room").classList.contains("active")) switchTab("room");
 
       if (!room) {
@@ -698,15 +701,17 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
         voteCard.style.display = "none";
       }
 
-      document.getElementById("playersList").innerHTML = room.players.map(p => {
+      const roster = document.getElementById("playersList"); const rosterScroll = roster.scrollLeft;
+      roster.innerHTML = room.players.map(p => {
         const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "🎤 Navbati" : "";
-        const roleInfo = p.role && !p.is_self ? ` — <b>${escapeHtml(p.role)}</b>` : "";
+        const roleInfo = p.is_self && room.status === "playing" ? "❓ Maxfiy" : (p.role || "—");
         return `<div class="player-item ${p.is_turn ? "active-turn" : ""}">
-          <div><span class="avatar">${escapeHtml((p.name||"?").slice(0,1).toUpperCase())}</span>${p.uid===room.creator_id?"👑 ":""}${escapeHtml(p.name)}${roleInfo}</div>
+          <div><span class="avatar">${escapeHtml((p.name||"?").slice(0,1).toUpperCase())}</span>${p.uid===room.creator_id?"👑 ":""}<span class="player-name">${escapeHtml(p.name)}</span><b class="player-role">${escapeHtml(roleInfo)}</b></div>
           <span class="pill">${tag || "Faol"}</span>
         </div>`;
       }).join("");
 
+      roster.scrollLeft = rosterScroll;
       const chatBox = document.getElementById("chatBox");
       const history = document.getElementById("chatHistory");
       const actions = document.getElementById("inlineActions");
@@ -925,7 +930,14 @@ body.live-chat{padding:0;overflow:hidden;background:#11133c}body.live-chat .topb
     function haptic(){if(!settings.vibration)return;try{if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('medium');else if(navigator.vibrate)navigator.vibrate(80);}catch(e){}}
     function confetti(){if(!settings.motion||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;for(let i=0;i<24;i++){const e=document.createElement('span');e.className='confetti';e.textContent=['✨','🎉','⭐','💎'][i%4];e.style.left=Math.random()*100+'vw';e.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),2800);}}
     function observeRoom(r){const me=r.players.find(p=>p.is_self),chat=r.chat||[],last=chat[chat.length-1];const next={id:r.room_id,status:r.status,turn:r.is_my_turn,phase:r.phase,uid:r.turn_uid,won:!!(me&&me.guessed),count:r.players.length,msg:last?`${last.id}:${last.ts}:${last.text}`:'',sec:r.rem_sec};const old=lastRoomSnapshot;lastRoomSnapshot=next;if(!old||old.id!==next.id)return;if(!old.won&&next.won){playSound('win');haptic();confetti();}else if(old.status!==next.status&&next.status==='finished'){if(!next.won)playSound('lose');}else if(old.status!==next.status&&next.status==='playing'){playSound('start');}else if(next.turn&&next.phase==='waiting_question'&&(!old.turn||old.phase!==next.phase||old.uid!==next.uid)){playSound('turn');haptic();}else if(next.count>old.count){playSound('join');}else if(next.sec<=10&&next.sec>0&&next.sec!==old.sec&&['lobby','playing'].includes(next.status)){playSound('tick');}else if(next.msg!==old.msg&&last&&last.kind!=='system'&&last.uid!==(me&&me.uid)){playSound('chat');}}
-    document.getElementById("roleCardTitle").addEventListener("click",()=>document.getElementById("myRoleCard").classList.toggle("expanded"));
+    document.getElementById("roleCardTitle").addEventListener("click",()=>{if(document.body.classList.contains("live-chat"))toggleRoles();else document.getElementById("myRoleCard").classList.toggle("expanded");});
+
+function toggleRoles(){const open=document.body.classList.toggle('roles-open');document.getElementById('myRoleCard').classList.toggle('expanded',open);document.getElementById('rolesToggle').setAttribute('aria-expanded',String(open));document.body.classList.remove('room-menu-open');}
+function toggleRoomMenu(){const open=document.body.classList.toggle('room-menu-open');document.getElementById('menuToggle').setAttribute('aria-expanded',String(open));}
+let fullHeight=0;let viewportFrame=0;
+function syncViewport(){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{const vv=window.visualViewport;const h=Math.min(window.innerHeight,tg?.viewportHeight||Infinity,vv?.height||Infinity);const el=document.activeElement;const editing=el?.matches('input:not([type=checkbox]):not([type=range]),textarea');if(!editing)fullHeight=h;const keyboard=!!editing&&(fullHeight-h>90||window.innerHeight-h>90);document.documentElement.style.setProperty('--mk-height',Math.round(h)+'px');document.body.classList.toggle('keyboard-open',keyboard);document.body.classList.toggle('question-focus',keyboard&&['questionInput','guessInput'].includes(el.id));if(keyboard){document.body.classList.remove('roles-open','room-menu-open');if(el.id!=='chatInput')el.scrollIntoView({block:'nearest',inline:'nearest'});}});}
+window.visualViewport?.addEventListener('resize',syncViewport);window.addEventListener('resize',syncViewport);tg?.onEvent('viewportChanged',syncViewport);document.addEventListener('focusin',syncViewport);document.addEventListener('focusout',()=>setTimeout(syncViewport,150));syncViewport();
+
     applySettings();
     if(initialRoomParam)switchTab("room");
 
