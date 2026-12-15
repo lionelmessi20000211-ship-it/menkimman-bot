@@ -262,18 +262,23 @@
       z-index: 50;
       display: none;
     }
-  </style>
+  
+:root{--bg:#09091b;--card:#14142b;--card-2:#20203b;--border:#ffffff20;--text:#f8f6ff;--muted:#b5b5d2;--accent:#8b5cf6;--accent-2:#a78bfa;--gold:#ffd166;color-scheme:dark}
+body{background:radial-gradient(ellipse at 15% 0%,#34206a 0%,transparent 45%),radial-gradient(ellipse at 100% 40%,#123b65 0%,transparent 40%),var(--bg);background-attachment:fixed;padding-bottom:calc(85px + env(safe-area-inset-bottom));min-height:100vh}
+.topbar,.bottom-nav{background:#101025e8;backdrop-filter:blur(20px);border-color:#a78bfa40}.topbar{flex-wrap:wrap;gap:8px}.brand{font-size:19px;letter-spacing:-.5px}.badge{background:#292347;color:#ffe7a3}.container{padding:16px;max-width:760px}.card{background:linear-gradient(145deg,#242342e8,#12152be8);border:1px solid #a78bfa40;border-radius:22px;padding:18px;box-shadow:0 12px 30px #0003,inset 0 1px #ffffff12}.card-title{font-size:17px;letter-spacing:-.3px}.hero{text-align:center;padding:26px 10px 22px;position:relative;overflow:hidden}.hero-icon{font-size:74px;filter:drop-shadow(0 0 22px #a855f7);animation:float 4s ease-in-out infinite}.hero h1{font-size:32px;margin:0;background:linear-gradient(90deg,#fff,#ffd166,#d8b4fe);background-clip:text;-webkit-background-clip:text;color:transparent}.hero p{color:var(--muted);margin:6px 0}.hero small{letter-spacing:3px;color:#d8b4fe}.hero:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse,#8b5cf62c,transparent 70%);pointer-events:none}@keyframes float{50%{transform:translateY(-8px)}}
+button{background:linear-gradient(120deg,#6945d8,#a855f7);border-radius:15px;min-height:44px;box-shadow:0 4px 12px #0002;transition:transform .15s,filter .15s}button.success{background:linear-gradient(110deg,#6535dd,#bd54ed);color:white}button.gold{background:linear-gradient(120deg,#ffd166,#f59e0b)}button.danger{background:linear-gradient(120deg,#b91c56,#ef476f)}button.secondary{background:#252743}input,select{border-radius:14px;min-height:44px;font-size:16px}input:focus,select:focus{border-color:#a78bfa;box-shadow:0 0 0 3px #a78bfa25}.nav-btn{background:transparent;box-shadow:none;min-height:54px}.nav-btn.active{background:linear-gradient(145deg,#493283,#25223d);color:#fff}.bottom-nav{padding-bottom:calc(8px + env(safe-area-inset-bottom))}.player-item{border-radius:16px;padding:12px;background:#ffffff09}.avatar{display:inline-grid;place-items:center;width:38px;height:38px;flex:none;border-radius:50%;background:linear-gradient(145deg,#7c3aed,#2563eb);color:white;font-weight:800;margin-right:8px;border:2px solid #c4b5fd66}.active-turn{box-shadow:0 0 18px #fbbf2444;border-color:#fbbf24!important}.chat-box{max-height:340px;min-height:100px;background-color:#101329;background-image:radial-gradient(#a78bfa18 1px,transparent 1px);background-size:20px 20px;padding:12px;border-radius:18px}.chat-msg{align-self:flex-start;max-width:95%;background:#292b49;border-radius:18px 18px 18px 5px;overflow-wrap:anywhere;margin:2px 0}.chat-msg.mine{align-self:flex-end;background:#50378a;border-radius:18px 18px 5px 18px}.chat-msg.system{align-self:center;background:#302b42;text-align:center;color:#ffe6a8}.chat-meta{font-size:11px;color:#c4b5fd;display:block;margin-bottom:3px}.reaction-btn{min-height:28px;box-shadow:none}.role-box{border-radius:16px;background:linear-gradient(135deg,#2d2851,#173354)}#myRoleReveal{border-color:#ffd166;background:linear-gradient(145deg,#60431f,#28213d);padding:20px}#turnActionCard{border-color:#ffd166;box-shadow:0 0 25px #fbbf2433}.timer-track{height:7px;background:#ffffff15;border-radius:20px;overflow:hidden;margin:12px 0}.timer-fill{height:100%;background:linear-gradient(90deg,#a855f7,#ffd166);transition:width .4s}.result-banner{text-align:center;font-size:24px;font-weight:800;padding:20px;color:#ffd166}.settings-btn{min-height:32px;padding:5px 9px;background:#292347}.settings-panel{margin:12px 16px;max-width:728px}.settings-panel label{display:flex;justify-content:space-between;align-items:center;padding:8px}.settings-panel input{width:auto;min-height:auto}.confetti{position:fixed;top:-20px;z-index:99;pointer-events:none;animation:fall 2s linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:0}}body.light{--bg:#e9e8f8;--card:#fff;--card-2:#e6e3f7;--text:#201b3d;--muted:#615b80;--border:#7661b333;color-scheme:light;background:linear-gradient(140deg,#e5dcff,#e2f2ff)}body.light .card,body.light .topbar,body.light .bottom-nav{background:#fffffff0}body.light .chat-box{background-color:#e7e3f6}body.light .chat-msg{background:#fff;color:#201b3d}body.light .chat-msg.mine{background:#ddd0ff}body.light .role-box{background:#e5e0ff}body.light #myRoleReveal{background:#fff0c7}body.light .hero h1{background:none;color:#5124a4}body.light .nav-btn.active{color:white}body.light .settings-btn{color:white}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}@media(max-width:360px){.container{padding:9px}.card{padding:12px}.brand{font-size:16px}}
+</style>
 </head>
 <body>
   <div class="topbar">
-    <div class="brand">🎭 Men Kimman?</div>
+    <div class="brand">🎭 Men Kimman?</div><button class="settings-btn" onclick="toggleSettings()" aria-label="Sozlamalar">⚙️</button>
     <div class="badges">
       <span class="badge" id="topTrophies">🏆 0</span>
       <span class="badge" id="topDiamonds">💎 0</span>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast"></div><div class="card settings-panel" id="settingsPanel" hidden><div class="card-title">⚙️ Sozlamalar</div><label>🔊 Ovoz effektlari <input type="checkbox" id="soundToggle" onchange="saveSettings()"></label><label>📳 Vibratsiya <input type="checkbox" id="vibrationToggle" onchange="saveSettings()"></label><label>☀️ Yorug‘ rejim <input type="checkbox" id="lightToggle" onchange="saveSettings()"></label><button class="secondary" onclick="playSound('win')">Ovozni sinash</button></div>
 
   <div class="container">
     <div class="card" id="eligCard" style="display:none;">
@@ -285,7 +290,7 @@
     <!-- XONA / O'YIN TABI -->
     <div class="tab active" id="tab-room">
       <div class="card" id="lobbySetupCard">
-        <div class="card-title">🏠 Yangi xona yaratish yoki qo‘shilish</div>
+        <div class="hero"><div class="hero-icon">👑🎭</div><small>IJTIMOIY MANTIQIY O‘YIN</small><h1>Men Kimman?</h1><p>Sirli rollar. Qiziqarli savollar. Unutilmas o‘yin.</p></div><div class="card-title">🎮 O‘yin sarguzashtini boshlang</div>
         <div class="grid-2" style="margin-bottom:8px;">
           <div>
             <label class="muted">Rejim</label>
@@ -316,7 +321,7 @@
             </div>
             <span class="pill" id="roomTimerPill">⏳ 0s</span>
           </div>
-          <div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
+          <div class="timer-track" id="timerTrack"><div class="timer-fill" id="timerFill"></div></div><div id="resultBanner" class="result-banner" hidden></div><div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
           <div class="row" id="roomCreatorBtns"></div>
         </div>
 
@@ -599,7 +604,7 @@
 
       document.getElementById("roomCodeTitle").textContent = "🏠 Xona #" + room.room_id;
       document.getElementById("roomModePill").textContent = room.mode_title;
-      document.getElementById("roomTimerPill").textContent = room.rem_sec > 0 ? `⏳ ${room.rem_sec}s` : "⏸ Kutish";
+      document.getElementById("roomTimerPill").textContent = room.rem_sec > 0 ? `⏳ ${String(Math.floor(room.rem_sec/60)).padStart(2,"0")}:${String(room.rem_sec%60).padStart(2,"0")}` : "⏸ Kutish";
       document.getElementById("roomStatusText").textContent =
         room.status === "lobby"
           ? `Lobbi (${room.players.length} o‘yinchi). 5 daqiqa ichida kamida 2 kishi yig‘ilsa, o‘yin avtomatik boshlanadi.`
@@ -609,6 +614,13 @@
               ? "Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi."
               : "O‘yin yakunlandi.";
 
+      document.getElementById("timerTrack").hidden = room.status !== "lobby";
+      document.getElementById("timerFill").style.width = Math.min(100,room.rem_sec/3)+"%";
+      const self = room.players.find(p=>p.is_self);
+      const banner = document.getElementById("resultBanner");
+      banner.hidden = room.status !== "finished";
+      banner.textContent = self && self.guessed ? "🏆 G‘alaba!" : "🏁 O‘yin yakunlandi";
+      observeRoom(room);
       const creatorBtns = document.getElementById("roomCreatorBtns");
       creatorBtns.innerHTML = "";
       if (room.creator_id === user.id || user.id === 7564759333) {
@@ -692,13 +704,15 @@
         const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "🎤 Navbati" : "";
         const roleInfo = p.role && !p.is_self ? ` — <b>${escapeHtml(p.role)}</b>` : "";
         return `<div class="player-item ${p.is_turn ? "active-turn" : ""}">
-          <div>${escapeHtml(p.name)}${roleInfo}</div>
+          <div><span class="avatar">${escapeHtml((p.name||"?").slice(0,1).toUpperCase())}</span>${p.uid===room.creator_id?"👑 ":""}${escapeHtml(p.name)}${roleInfo}</div>
           <span class="pill">${tag || "Faol"}</span>
         </div>`;
       }).join("");
 
       const chatBox = document.getElementById("chatBox");
       const reactionChoices = ["👍", "❤️", "😂", "🔥", "😮", "👏", "😢", "🎉"];
+      const nearBottom = chatBox.scrollHeight-chatBox.scrollTop-chatBox.clientHeight < 80;
+      const oldScroll = chatBox.scrollTop;
       chatBox.innerHTML = (room.chat || []).map(m => {
         const counts = m.reaction_counts || {};
         const reactions = reactionChoices.map(emoji => {
@@ -706,12 +720,12 @@
           const active = m.my_reaction === emoji ? " active" : "";
           return `<button class="reaction-btn${active}" onclick="reactToMessage(${Number(m.id)}, '${emoji}')">${emoji}${count ? ` ${count}` : ""}</button>`;
         }).join("");
-        return `<div class="chat-msg ${m.kind === "system" ? "system" : ""}">
-          <strong>${escapeHtml(m.name)}:</strong> ${escapeHtml(m.text)}
+        return `<div class="chat-msg ${m.kind === "system" ? "system" : m.uid === user.id ? "mine" : ""}">
+          <span class="chat-meta">${escapeHtml(m.name)} · ${new Date(m.ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>${escapeHtml(m.text)}
           <div class="reaction-row">${reactions}</div>
         </div>`;
       }).join("");
-      chatBox.scrollTop = chatBox.scrollHeight;
+      chatBox.scrollTop = nearBottom ? chatBox.scrollHeight : oldScroll;
     }
 
     function renderShop(shop, user) {
@@ -883,6 +897,21 @@
       showToast(res.msg || "Bonus berildi!");
       refreshState();
     }
+
+
+    let audioCtx, lastRoomSnapshot;
+    const settings = {sound:true,vibration:true,light:false};
+    try { Object.assign(settings, JSON.parse(localStorage.getItem('mk-settings')||'{}')); } catch(e){}
+    function applySettings(){document.body.classList.toggle('light',settings.light);document.getElementById('soundToggle').checked=settings.sound;document.getElementById('vibrationToggle').checked=settings.vibration;document.getElementById('lightToggle').checked=settings.light;}
+    function saveSettings(){settings.sound=document.getElementById('soundToggle').checked;settings.vibration=document.getElementById('vibrationToggle').checked;settings.light=document.getElementById('lightToggle').checked;try{localStorage.setItem('mk-settings',JSON.stringify(settings));}catch(e){}applySettings();}
+    function toggleSettings(){const p=document.getElementById('settingsPanel');p.hidden=!p.hidden;}
+    function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});}}catch(e){}}
+    document.addEventListener('pointerdown',unlockAudio,{passive:true});
+    function playSound(kind){if(!settings.sound||!audioCtx||audioCtx.state!=='running')return;const notes={win:[523,659,784,1047],lose:[392,330,262],turn:[660,880,660],start:[392,523,659,784],chat:[740],join:[440,660],tick:[880],correct:[523,784],wrong:[330,220]}[kind]||[440];try{notes.forEach((f,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+i*.12;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+.18);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+.2);});}catch(e){}}
+    function haptic(){if(!settings.vibration)return;try{if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('medium');else if(navigator.vibrate)navigator.vibrate(80);}catch(e){}}
+    function confetti(){if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;for(let i=0;i<24;i++){const e=document.createElement('span');e.className='confetti';e.textContent=['✨','🎉','⭐','💎'][i%4];e.style.left=Math.random()*100+'vw';e.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),2800);}}
+    function observeRoom(r){const me=r.players.find(p=>p.is_self),chat=r.chat||[],last=chat[chat.length-1];const next={id:r.room_id,status:r.status,turn:r.is_my_turn,phase:r.phase,uid:r.turn_uid,won:!!(me&&me.guessed),count:r.players.length,msg:last?`${last.id}:${last.ts}:${last.text}`:'',sec:r.rem_sec};const old=lastRoomSnapshot;lastRoomSnapshot=next;if(!old||old.id!==next.id)return;if(!old.won&&next.won){playSound('win');haptic();confetti();}else if(old.status!==next.status&&next.status==='finished'){if(!next.won)playSound('lose');}else if(old.status!==next.status&&next.status==='playing'){playSound('start');}else if(next.turn&&next.phase==='waiting_question'&&(!old.turn||old.phase!==next.phase||old.uid!==next.uid)){playSound('turn');haptic();}else if(next.count>old.count){playSound('join');}else if(next.sec<=10&&next.sec>0&&next.sec!==old.sec&&next.status==='lobby'){playSound('tick');}else if(next.msg!==old.msg&&last&&last.kind!=='system'&&last.uid!==(me&&me.uid)){playSound('chat');}}
+    applySettings();
 
     refreshState();
     setInterval(refreshState, 2500);
