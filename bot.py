@@ -1862,6 +1862,7 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
         "status": room["status"],
         "phase": room.get("phase", "lobby"),
         "turn_uid": cur_uid,
+        "turn_seq": room.get("turn_seq", 0),
         "is_my_turn": is_playing and cur_uid == uid,
         "current_question": room.get("current_question"),
         "guess_text": room.get("guess_text"),
@@ -2334,6 +2335,9 @@ async def api_room_action(request: web.Request) -> web.Response:
 
         cur_uid = room_current_uid(room)
         phase = room["phase"]
+
+        if action in ("ask_question", "submit_guess") and body.get("turn_seq") is not None and body.get("turn_seq") != room.get("turn_seq"):
+            return web.json_response({"ok": False, "error": "Navbat o‘zgardi."}, status=409)
 
         if action == "ask_question":
             if uid != cur_uid or phase != "waiting_question":
