@@ -3214,7 +3214,7 @@ async def on_use_reroll(callback: CallbackQuery):
 async def cmd_stats(message: Message):
     if not message.from_user or message.from_user.id != OWNER_ID:
         return
-    active_games = len(games) + len(rooms)
+    active_games = sum(g.get("status") in ("lobby", "playing") for g in games.values()) + sum(r.get("status") in ("lobby", "playing") for r in rooms.values())
     total_users = len(stats_data["users"])
     total_groups = len(stats_data["groups"])
     top_scores = sorted(stats_data["scores"].items(), key=lambda x: x[1], reverse=True)[:10]
