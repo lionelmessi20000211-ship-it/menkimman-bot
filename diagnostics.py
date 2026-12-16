@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 
-def snapshot(data, rooms, games, stats_file, audio_dir='audio/v1', now=None):
+def snapshot(data, rooms, games, stats_file, audio_dir=None, now=None):
     now = time.time() if now is None else now
     issues = []
     path = Path(stats_file)
@@ -16,6 +16,7 @@ def snapshot(data, rooms, games, stats_file, audio_dir='audio/v1', now=None):
                 if not isinstance(json.load(f), dict): raise ValueError()
         except (OSError, ValueError): issues.append('Statistika fayli o‘qilmadi')
     elif data.get('users'): issues.append('Statistika fayli mavjud emas')
+    if audio_dir is None: audio_dir = Path(__file__).resolve().parent / "audio" / "v1"
     audio_count = sum(1 for p in Path(audio_dir).glob('*/*.wav') if p.stat().st_size > 44)
     if audio_count < 160: issues.append('Audio resurslari yetishmaydi')
     if any(not isinstance(v, (int,float)) or v < 0 for v in data.get('diamonds', {}).values()): issues.append('Noto‘g‘ri olmos balansi')

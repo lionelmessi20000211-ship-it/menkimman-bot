@@ -4413,8 +4413,10 @@ async def api_language(request):
 
 async def start_web_server():
     app = web.Application(middlewares=[cors_middleware])
-    if os.path.isdir("audio"):
-        app.router.add_static("/audio/", "audio", show_index=False)
+    asset_root = os.path.dirname(os.path.abspath(__file__))
+    audio_root = os.path.join(asset_root, "audio")
+    if os.path.isdir(audio_root):
+        app.router.add_static("/audio/", audio_root, show_index=False)
     app.router.add_get("/api/language", api_language)
     app.router.add_post("/api/language", api_language)
     app.router.add_get("/api/sandbox", api_sandbox)
@@ -4451,9 +4453,10 @@ async def start_web_server():
     app.router.add_post("/api/shop/buy", api_shop_buy)
     app.router.add_post("/api/bonus/claim", api_bonus_claim)
 
-    if os.path.exists("index.html"):
+    index_path = os.path.join(asset_root, "index.html")
+    if os.path.exists(index_path):
         async def serve_index(request: web.Request):
-            return web.FileResponse("index.html")
+            return web.FileResponse(index_path, headers={"Cache-Control": "no-cache"})
         app.router.add_get("/", serve_index)
         app.router.add_get("/app", serve_index)
         app.router.add_get("/app/", serve_index)
