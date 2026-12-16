@@ -1,3 +1,17 @@
+import performance
+import rewards
+import uuid
+import recovery
+import logging
+import economy
+from cosmetics import visible_cosmetics, equip
+from room_themes import normalize_theme
+import backups
+import diagnostics
+import owner_tools
+import upgrade
+import role_editor
+import center
 import asyncio
 import hashlib
 import hmac
@@ -38,7 +52,8 @@ SUB_BONUS_DIAMONDS = 50
 DAILY_BONUS_DIAMONDS = 20
 DAILY_COOLDOWN_SEC = 86400
 
-HINT_COST = 15
+WIN_DIAMONDS = 5
+HINT_COST = WIN_DIAMONDS * 2
 REROLL_COST = 20
 DOUBLE_COST = 25
 
@@ -1082,18 +1097,44 @@ def load_stats() -> dict:
                     "profiles": dict(data.get("profiles", {})),
                     "group_scores": dict(data.get("group_scores", {})),
                     "legacy_migrated": bool(data.get("legacy_migrated", False)),
+                    "progress_events": data.get("progress_events", {}),
+                    "diamond_totals": data.get("diamond_totals", {}),
+                    "feedback": data.get("feedback", []),
+                    "extras": data.get("extras", {}),
+                    "premium": data.get("premium", {}),
+                    "role_overrides": data.get("role_overrides", {}),
+                    "diagnostic_state": data.get("diagnostic_state", {}),
+                    "reward_receipts": data.get("reward_receipts", {}),
+                    **({"economy_ledger": data["economy_ledger"]} if "economy_ledger" in data else {}),
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError("Statistics file could not be read; refusing to overwrite") from exc
     return base
 
 
-def save_stats(data: dict):
-    with open(STATS_FILE, "w", encoding="utf-8") as f:
+def save_stats(data: dict, reason="unclassified"):
+    global economy_previous
+    import copy
+    old_ledger = copy.deepcopy(data.get("economy_ledger"))
+    next_balances = economy.capture(data, economy_previous, reason)
+    try:
+        _write_stats(data)
+    except Exception:
+        if old_ledger is None: data.pop("economy_ledger", None)
+        else: data["economy_ledger"] = old_ledger
+        raise
+    economy_previous = next_balances
+
+def _write_stats(data: dict):
+    with open(STATS_FILE + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(STATS_FILE + ".tmp", STATS_FILE)
 
 
 stats_data = load_stats()
+economy_previous = economy.balances(stats_data)
 
 
 def migrate_legacy_scores_to_group(chat_id: int):
@@ -1126,13 +1167,16 @@ def get_active_title_label(uid_str: str) -> str:
     return "Yangi o‘yinchi"
 
 
-def add_diamonds(uid: int, amount: int):
+def add_diamonds(uid: int, amount: int, reason="game_reward"):
     if amount == 0:
         return
     uid_str = str(uid)
     cur = stats_data["diamonds"].get(uid_str, 0)
     stats_data["diamonds"][uid_str] = max(0, cur + amount)
-    save_stats(stats_data)
+    totals = stats_data.setdefault("diamond_totals", {})
+    key = "issued" if amount > 0 else "spent"
+    totals[key] = totals.get(key, 0) + abs(stats_data["diamonds"][uid_str] - cur)
+    save_stats(stats_data, reason)
 
 
 def add_trophies(uid: int, delta: int):
@@ -1142,12 +1186,22 @@ def add_trophies(uid: int, delta: int):
     save_stats(stats_data)
 
 
-def record_game_participation(uid: int, won: bool = False):
+def record_game_participation(uid: int, won: bool = False, persist=True):
     uid_str = str(uid)
     stats_data["games_played"][uid_str] = stats_data["games_played"].get(uid_str, 0) + 1
+    month = time.strftime("%Y-%m", time.gmtime())
+    event = stats_data.setdefault("progress_events", {}).setdefault(uid_str, {}).setdefault(month, {"games": 0, "wins": 0})
+    event["games"] += 1
+    event["wins"] += int(won)
+    extra = stats_data.setdefault("extras", {}).setdefault(uid_str, {})
+    history = extra.setdefault("history", [])
+    upgrade.participation(stats_data, uid, won)
+    upgrade.referral_verify(stats_data, uid)
+    history.append({"ts": int(time.time()), "won": bool(won)})
+    del history[:-2000]
     if won:
         stats_data["wins"][uid_str] = stats_data["wins"].get(uid_str, 0) + 1
-    save_stats(stats_data)
+    if persist: save_stats(stats_data)
 
 
 def upsert_profile(user_id: int | None, full_name: str | None = None, username: str | None = None):
@@ -1305,49 +1359,50 @@ def webapp_url_with_params(room_id: str | None = None, group_id: int | None = No
     return f"{WEBAPP_URL}{sep}{'&'.join(params)}" if params else WEBAPP_URL
 
 
-def start_kb(room_id: str | None = None) -> InlineKeyboardMarkup:
+def start_kb(room_id: str | None = None, lang: str = "uz") -> InlineKeyboardMarkup:
+    labels = bot_locale.LABELS.get(lang, ("🎮 Mini Appni ochish", "💎 Profil va Balans", "🛒 Olmos Do‘koni", "🎁 Bepul Olmos", "🏆 Reyting (TOP-10)", "👥 Umumiy o‘yin guruhi", "📢 Kanal"))
     return InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(
-                text="🎮 Mini Appni ochish",
+                text=labels[0],
                 web_app=WebAppInfo(url=webapp_url_with_params(room_id=room_id)),
             )
         ],
         [
-            InlineKeyboardButton(text="💎 Profil va Balans", callback_data="menu:profil"),
-            InlineKeyboardButton(text="🛒 Olmos Do‘koni", callback_data="menu:shop"),
+            InlineKeyboardButton(text=labels[1], callback_data="menu:profil"),
+            InlineKeyboardButton(text=labels[2], callback_data="menu:shop"),
         ],
         [
-            InlineKeyboardButton(text="🎁 Bepul Olmos", callback_data="menu:bonus"),
-            InlineKeyboardButton(text="🏆 Reyting (TOP-10)", callback_data="menu:top"),
+            InlineKeyboardButton(text=labels[3], callback_data="menu:bonus"),
+            InlineKeyboardButton(text=labels[4], callback_data="menu:top"),
         ],
         [
-            InlineKeyboardButton(text="👥 Umumiy o‘yin guruhi", url=GROUP_URL),
-            InlineKeyboardButton(text="📢 Kanal", url="https://t.me/menkimman1oyini"),
+            InlineKeyboardButton(text=labels[5], url=GROUP_URL),
+            InlineKeyboardButton(text=labels[6], url="https://t.me/menkimman1oyini"),
         ],
     ])
 
 
-def shop_kb() -> InlineKeyboardMarkup:
+def shop_kb(lang: str = "uz") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"💡 Sirli Maslahat ({HINT_COST} 💎)", callback_data="buy:hint")],
-        [InlineKeyboardButton(text=f"🔄 Rolni almashtirish ({REROLL_COST} 💎)", callback_data="buy:reroll")],
-        [InlineKeyboardButton(text=f"⚡ 2x Mukofot ({DOUBLE_COST} 💎)", callback_data="buy:double")],
-        [InlineKeyboardButton(text="🥉 Tajribali o‘yinchi (100 💎)", callback_data="buy:title_experienced")],
-        [InlineKeyboardButton(text="🥈 Master Detektiv (300 💎)", callback_data="buy:title_detective")],
-        [InlineKeyboardButton(text="🥇 Afsona (700 💎)", callback_data="buy:title_legend")],
-        [InlineKeyboardButton(text="👑 VIP Qirol / Qirolicha (1500 💎)", callback_data="buy:title_vip")],
-        [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")],
+        [InlineKeyboardButton(text=f"💡 {bot_locale.panel(lang, 'Maslahat') if lang != 'uz' else 'Sirli Maslahat'} ({HINT_COST} 💎)", callback_data="buy:hint")],
+        [InlineKeyboardButton(text=f"🔄 {bot_locale.panel(lang, 'Rol almashtirish') if lang != 'uz' else 'Rolni almashtirish'} ({REROLL_COST} 💎)", callback_data="buy:reroll")],
+        [InlineKeyboardButton(text=f"⚡ {bot_locale.panel(lang, '2x Mukofot')} ({DOUBLE_COST} 💎)", callback_data="buy:double")],
+        [InlineKeyboardButton(text=f"🥉 {bot_locale.panel(lang, 'Tajribali o‘yinchi')} (100 💎)", callback_data="buy:title_experienced")],
+        [InlineKeyboardButton(text=f"🥈 {bot_locale.panel(lang, 'Master Detektiv')} (300 💎)", callback_data="buy:title_detective")],
+        [InlineKeyboardButton(text=f"🥇 {bot_locale.panel(lang, 'Afsona')} (700 💎)", callback_data="buy:title_legend")],
+        [InlineKeyboardButton(text=f"👑 {bot_locale.panel(lang, 'VIP Qirol / Qirolicha')} (1500 💎)", callback_data="buy:title_vip")],
+        [InlineKeyboardButton(text=f"⬅️ {bot_locale.panel(lang, 'Asosiy menyu')}", callback_data="menu:start")],
     ])
 
 
-def bonus_kb() -> InlineKeyboardMarkup:
+def bonus_kb(lang: str = "uz") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📢 Kanalga o‘tish", url="https://t.me/menkimman1oyini")],
-        [InlineKeyboardButton(text="👥 Guruhga o‘tish", url=GROUP_URL)],
-        [InlineKeyboardButton(text=f"✅ A’zolikni tekshirish (+{SUB_BONUS_DIAMONDS} 💎)", callback_data="bonus:check_sub")],
-        [InlineKeyboardButton(text=f"📅 Kunlik bonus (+{DAILY_BONUS_DIAMONDS} 💎)", callback_data="bonus:daily")],
-        [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")],
+        [InlineKeyboardButton(text=f"📢 {bot_locale.panel(lang, 'Kanalga o‘tish')}", url="https://t.me/menkimman1oyini")],
+        [InlineKeyboardButton(text=f"👥 {bot_locale.panel(lang, 'Guruhga o‘tish')}", url=GROUP_URL)],
+        [InlineKeyboardButton(text=f"✅ {bot_locale.panel(lang, 'A’zolikni tekshirish')} (+{SUB_BONUS_DIAMONDS} 💎)", callback_data="bonus:check_sub")],
+        [InlineKeyboardButton(text=f"📅 {bot_locale.panel(lang, 'Kunlik bonus')} (+{DAILY_BONUS_DIAMONDS} 💎)", callback_data="bonus:daily")],
+        [InlineKeyboardButton(text=f"⬅️ {bot_locale.panel(lang, 'Asosiy menyu')}", callback_data="menu:start")],
     ])
 
 
@@ -1519,17 +1574,27 @@ def format_summary(players: dict) -> str:
     return "\n".join(lines)
 
 
+def settle_player(game, uid, won, trophies, diamonds, pts=0, chat_id=None):
+    match_id = game.setdefault("reward_match_id", uuid.uuid4().hex)
+    def mutate():
+        key = str(uid)
+        if pts:
+            scores = stats_data["scores"]
+            scores[key] = scores.get(key, 0) + pts
+            if chat_id is not None:
+                group = stats_data["group_scores"].setdefault(str(chat_id), {})
+                group[key] = group.get(key, 0) + pts
+        record_game_participation(uid, won, persist=False)
+    result = rewards.settle(stats_data, match_id, uid, won, trophies, diamonds, mutate, save_stats)
+    player = game["players"][uid]
+    player.update(settled=True, trophies_delta=result["trophies"], diamonds_delta=result["diamonds"])
+    return result
+
+
 async def finalize_remaining_losers(chat_id: int | None, game: dict):
     for uid, p in game["players"].items():
         if not p.get("guessed") and not p.get("eliminated") and not p.get("settled"):
-            p["settled"] = True
-            t_delta = -5
-            d_delta = 3
-            p["trophies_delta"] = t_delta
-            p["diamonds_delta"] = d_delta
-            add_trophies(uid, t_delta)
-            add_diamonds(uid, d_delta)
-            record_game_participation(uid, won=False)
+            settle_player(game, uid, False, -5, 3)
 
 
 # ================= MINI APP XONALAR TIZIMI =================
@@ -1625,7 +1690,7 @@ def room_current_uid(room: dict) -> int | None:
 
 async def room_turn_timer(room_id: str, turn_seq: int):
     try:
-        await asyncio.sleep(TURN_TIMEOUT)
+        await asyncio.sleep(recovery.remaining(rooms.get(room_id, {}).get("deadline"), TURN_TIMEOUT))
     except asyncio.CancelledError:
         return
 
@@ -1647,12 +1712,7 @@ async def room_turn_timer(room_id: str, turn_seq: int):
         if player["missed_turns"] >= MAX_MISSED_TURNS:
             player["eliminated"] = True
             if not player.get("settled"):
-                player["settled"] = True
-                player["trophies_delta"] = -5
-                player["diamonds_delta"] = 3
-                add_trophies(uid, -5)
-                add_diamonds(uid, 3)
-                record_game_participation(uid, won=False)
+                settle_player(room, uid, False, -5, 3)
             add_room_chat(
                 room,
                 None,
@@ -1674,7 +1734,7 @@ async def room_turn_timer(room_id: str, turn_seq: int):
 
 async def room_vote_timer(room_id: str, turn_seq: int):
     try:
-        await asyncio.sleep(VOTE_TIMEOUT)
+        await asyncio.sleep(recovery.remaining(rooms.get(room_id, {}).get("deadline"), VOTE_TIMEOUT))
     except asyncio.CancelledError:
         return
 
@@ -1774,31 +1834,9 @@ async def room_resolve_votes_unlocked(room_id: str, room: dict, auto_timeout: bo
             rank_idx = room["guessed_count"]
             room["guessed_count"] += 1
             asker["points"] = asker.get("points", 0) + pts
-            add_points(
-                asker_id,
-                pts,
-                chat_id=room.get("group_id"),
-                full_name=asker.get("name"),
-                username=asker.get("username"),
-            )
-
             base_trophies = 25 if rank_idx == 0 else (15 if rank_idx == 1 else 10)
-            base_diamonds = 15 if rank_idx == 0 else (8 if rank_idx == 1 else 5)
-            inv = get_user_inv(str(asker_id))
-            mult = 1
-            if inv.get("double", 0) > 0:
-                inv["double"] -= 1
-                mult = 2
-                save_stats(stats_data)
-
-            t_gain = base_trophies * mult
-            d_gain = base_diamonds * mult
-            asker["trophies_delta"] = t_gain
-            asker["diamonds_delta"] = d_gain
-            asker["settled"] = True
-            add_trophies(asker_id, t_gain)
-            add_diamonds(asker_id, d_gain)
-            record_game_participation(asker_id, won=True)
+            result = settle_player(room, asker_id, True, base_trophies, WIN_DIAMONDS, pts, room.get("group_id"))
+            t_gain, d_gain, mult = result["trophies"], result["diamonds"], result["mult"]
 
             add_room_chat(
                 room,
@@ -1830,9 +1868,10 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
         if not p:
             continue
         is_self = pid == uid
-        show_role = (not is_self) or (room.get("status") == "finished")
+        show_role = (uid in room.get("players", {}) and not is_self and room.get("status") == "playing") or (room.get("status") == "finished" and uid in room.get("players", {}))
         players_list.append({
             "uid": pid,
+            "cosmetics": visible_cosmetics(stats_data.get("extras", {}).get(str(pid), {})),
             "name": p["name"],
             "gender": p.get("gender", "male"),
             "is_self": is_self,
@@ -1858,6 +1897,7 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
         "group_id": room.get("group_id"),
         "group_title": room.get("group_title"),
         "mode": mode_key,
+        "theme": normalize_theme(room.get("theme")),
         "mode_title": mode_title,
         "status": room["status"],
         "phase": room.get("phase", "lobby"),
@@ -1972,6 +2012,8 @@ async def ensure_player_eligibility(uid: int, group_id: int | None = None) -> tu
 
 
 # ================= HTTP API HANDLERS =================
+poll_eligibility_cache = performance.PollCache()
+
 async def api_state(request: web.Request) -> web.Response:
     user = await authenticate_request(request)
     if not user:
@@ -1982,29 +2024,32 @@ async def api_state(request: web.Request) -> web.Response:
     raw_gid = request.query.get("group_id")
     group_id = int(raw_gid) if raw_gid and raw_gid.lstrip("-").isdigit() else None
 
-    eligible, _, reqs = await ensure_player_eligibility(uid, group_id=group_id)
+    eligible, _, reqs = await poll_eligibility_cache.get(
+        (uid, group_id, has_started_bot(uid)),
+        lambda: ensure_player_eligibility(uid, group_id=group_id),
+    )
     uid_str = str(uid)
 
-    top_uids = sorted(
-        set(stats_data["trophies"].keys()) | set(stats_data["scores"].keys()),
-        key=lambda u: (stats_data["trophies"].get(u, 0), stats_data["scores"].get(u, 0)),
-        reverse=True,
-    )[:10]
+    top_uids = performance.top_users(stats_data["trophies"], stats_data["scores"])
     top_list = []
     for idx, u_id in enumerate(top_uids):
         prof = stats_data["profiles"].get(u_id, {})
+        private = upgrade.player(stats_data, u_id).get("private", False)
         top_list.append({
             "rank": idx + 1,
-            "name": prof.get("name") or f"@{prof.get('username')}" if prof.get("username") else "O‘yinchi",
+            "cosmetics": {} if private else visible_cosmetics(stats_data.get("extras", {}).get(u_id, {})),
+            "name": "Maxfiy o‘yinchi" if private else (prof.get("name") or (f"@{prof.get('username')}" if prof.get("username") else "O‘yinchi")),
             "trophies": stats_data["trophies"].get(u_id, 0),
-            "diamonds": stats_data["diamonds"].get(u_id, 0),
+            "diamonds": 0 if private else stats_data["diamonds"].get(u_id, 0),
             "points": stats_data["scores"].get(u_id, 0),
         })
 
     room_payload = None
+    if not room_id:
+        room_id = next((rid for rid, r in rooms.items() if uid in r.get("players", {}) and r.get("status") in ("lobby", "playing")), "")
     if room_id and room_id in rooms:
         async with get_room_lock(room_id):
-            if room_id in rooms:
+            if room_id in rooms and (uid in rooms[room_id].get("players", {}) or rooms[room_id].get("status") == "lobby"):
                 room_payload = serialize_room_for_user(rooms[room_id], uid)
 
     return web.json_response({
@@ -2013,6 +2058,9 @@ async def api_state(request: web.Request) -> web.Response:
         "requirements": reqs,
         "user": {
             "id": uid,
+            "is_owner": uid == OWNER_ID,
+            "cosmetics": visible_cosmetics(stats_data.get("extras", {}).get(uid_str, {})),
+            "progress": progress_profile(uid),
             "name": user["full_name"],
             "username": user["username"],
             "title": get_active_title_label(uid_str),
@@ -2040,10 +2088,13 @@ async def api_state(request: web.Request) -> web.Response:
         "top": top_list,
         "bot_username": reqs.get("bot_username", ""),
         "room": room_payload,
+        "event_appearance": upgrade.event_appearance(stats_data),
     })
 
 
 async def api_room_create(request: web.Request) -> web.Response:
+    if upgrade.root(stats_data).get("maintenance"):
+        return web.json_response({"ok":False,"error":"Vaqtincha yopilgan"},status=503)
     body = await request.json()
     user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
     if not user:
@@ -2074,6 +2125,7 @@ async def api_room_create(request: web.Request) -> web.Response:
         "group_id": group_id,
         "group_title": group_title,
         "mode": mode,
+        "theme": normalize_theme(body.get("theme")),
         "status": "lobby",
         "phase": "lobby",
         "players": {
@@ -2177,7 +2229,9 @@ async def start_room_game_unlocked(room_id: str, room: dict) -> bool:
     if room.get("status") != "lobby" or len(room.get("players", {})) < 2:
         return False
 
-    _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
+    room.setdefault("reward_match_id", uuid.uuid4().hex)
+    pool = room.get("role_pool") or role_editor.effective(MODE_POOLS, stats_data, room.get("mode", "random"))
+    room["role_pool"] = pool
     pids = list(room["order"])
     random.shuffle(pids)
     used_roles = set()
@@ -2227,7 +2281,7 @@ async def start_room_game_unlocked(room_id: str, room: dict) -> bool:
 async def room_lobby_timer(room_id: str):
     """Start automatically after five minutes, or cancel an undersized room."""
     try:
-        await asyncio.sleep(300)
+        await asyncio.sleep(recovery.remaining(rooms.get(room_id, {}).get("lobby_deadline"), 300))
     except asyncio.CancelledError:
         return
 
@@ -2402,7 +2456,7 @@ async def api_room_action(request: web.Request) -> web.Response:
             if inv.get("rerolls", 0) <= 0:
                 return web.json_response({"ok": False, "error": "Rol almashtirish imkoniyatingiz yo‘q."}, status=400)
             p = room["players"][uid]
-            _, pool = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))
+            pool = room.get("role_pool") or role_editor.effective(MODE_POOLS, stats_data, room.get("mode", "random"))
             used = {pl.get("role") for pl in room["players"].values() if pl.get("role")}
             if p.get("gender") == "female":
                 cands = [r for r in pool if r[2] != "sport" and r[0] not in used]
@@ -2434,6 +2488,8 @@ async def api_room_action(request: web.Request) -> web.Response:
 
 
 async def api_shop_buy(request: web.Request) -> web.Response:
+    if upgrade.root(stats_data).get("freeze"):
+        return web.json_response({"ok":False,"error":"Vaqtincha yopilgan"},status=503)
     body = await request.json()
     user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
     if not user:
@@ -2449,21 +2505,15 @@ async def api_shop_buy(request: web.Request) -> web.Response:
     if item == "hint":
         if diamonds < HINT_COST:
             return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({HINT_COST} 💎 kerak)."}, status=400)
-        add_diamonds(uid, -HINT_COST)
-        inv["hints"] = inv.get("hints", 0) + 1
-        save_stats(stats_data)
+        economy.commit(stats_data, uid, -HINT_COST, "hint", lambda: inv.__setitem__("hints", inv.get("hints", 0) + 1), save_stats)
     elif item == "reroll":
         if diamonds < REROLL_COST:
             return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({REROLL_COST} 💎 kerak)."}, status=400)
-        add_diamonds(uid, -REROLL_COST)
-        inv["rerolls"] = inv.get("rerolls", 0) + 1
-        save_stats(stats_data)
+        economy.commit(stats_data, uid, -REROLL_COST, "reroll", lambda: inv.__setitem__("rerolls", inv.get("rerolls", 0) + 1), save_stats)
     elif item == "double":
         if diamonds < DOUBLE_COST:
             return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({DOUBLE_COST} 💎 kerak)."}, status=400)
-        add_diamonds(uid, -DOUBLE_COST)
-        inv["double"] = inv.get("double", 0) + 1
-        save_stats(stats_data)
+        economy.commit(stats_data, uid, -DOUBLE_COST, "double", lambda: inv.__setitem__("double", inv.get("double", 0) + 1), save_stats)
     else:
         matched = next((t for t in TITLES_CATALOG if t[0] == item), None)
         if not matched:
@@ -2475,10 +2525,10 @@ async def api_shop_buy(request: web.Request) -> web.Response:
         else:
             if diamonds < t_price:
                 return web.json_response({"ok": False, "error": f"Olmos yetarli emas ({t_price} 💎 kerak)."}, status=400)
-            add_diamonds(uid, -t_price)
-            owned_titles.append(t_key)
-            stats_data["active_title"][uid_str] = t_key
-            save_stats(stats_data)
+            def grant_title():
+                owned_titles.append(t_key)
+                stats_data["active_title"][uid_str] = t_key
+            economy.commit(stats_data, uid, -t_price, "title", grant_title, save_stats)
 
     return web.json_response({
         "ok": True,
@@ -2489,6 +2539,8 @@ async def api_shop_buy(request: web.Request) -> web.Response:
 
 
 async def api_bonus_claim(request: web.Request) -> web.Response:
+    if upgrade.root(stats_data).get("freeze"):
+        return web.json_response({"ok":False,"error":"Vaqtincha yopilgan"},status=503)
     body = await request.json()
     user = verify_telegram_init_data(body.get("initData", "")) or await authenticate_request(request)
     if not user:
@@ -2503,9 +2555,9 @@ async def api_bonus_claim(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "Obuna bonusi allaqachon olingan."}, status=400)
         if not await check_channel_subscribed(uid):
             return web.json_response({"ok": False, "error": "Avval @menkimman1oyini kanaliga obuna bo‘ling!"}, status=400)
-        stats_data["sub_bonus_claimed"].append(uid_str)
-        save_stats(stats_data)
-        add_diamonds(uid, SUB_BONUS_DIAMONDS)
+        if upgrade.root(stats_data).get("freeze") or uid_str in stats_data["sub_bonus_claimed"]:
+            return web.json_response({"ok":False,"error":"Bonus mavjud emas"},status=409)
+        economy.commit(stats_data, uid, SUB_BONUS_DIAMONDS, "subscription_bonus", lambda: stats_data["sub_bonus_claimed"].append(uid_str), save_stats)
         return web.json_response({"ok": True, "msg": f"+{SUB_BONUS_DIAMONDS} 💎 olmos berildi!", "diamonds": stats_data["diamonds"].get(uid_str, 0)})
 
     elif kind == "daily":
@@ -2513,9 +2565,7 @@ async def api_bonus_claim(request: web.Request) -> web.Response:
         rem = int(DAILY_COOLDOWN_SEC - (time.time() - last_d))
         if rem > 0:
             return web.json_response({"ok": False, "error": f"Kunlik bonus hali ochilmadi ({rem // 3600}s {(rem % 3600) // 60}m)."}, status=400)
-        stats_data["last_daily"][uid_str] = time.time()
-        save_stats(stats_data)
-        add_diamonds(uid, DAILY_BONUS_DIAMONDS)
+        economy.commit(stats_data, uid, DAILY_BONUS_DIAMONDS, "daily_bonus", lambda: stats_data["last_daily"].__setitem__(uid_str, time.time()), save_stats)
         return web.json_response({"ok": True, "msg": f"+{DAILY_BONUS_DIAMONDS} 💎 kunlik bonus berildi!", "diamonds": stats_data["diamonds"].get(uid_str, 0)})
 
     return web.json_response({"ok": False, "error": "Noma’lum bonus turi."}, status=400)
@@ -2534,7 +2584,7 @@ async def advance_turn(chat_id: int, chat_title: str):
 
 async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
     try:
-        await asyncio.sleep(TURN_TIMEOUT)
+        await asyncio.sleep(recovery.remaining(games.get(chat_id, {}).get("deadline"), TURN_TIMEOUT))
     except asyncio.CancelledError:
         return
 
@@ -2554,12 +2604,7 @@ async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
         if player["missed_turns"] >= MAX_MISSED_TURNS:
             player["eliminated"] = True
             if not player.get("settled"):
-                player["settled"] = True
-                player["trophies_delta"] = -5
-                player["diamonds_delta"] = 3
-                add_trophies(uid, -5)
-                add_diamonds(uid, 3)
-                record_game_participation(uid, won=False)
+                settle_player(game, uid, False, -5, 3)
             await bot.send_message(
                 chat_id,
                 f"🚫 {mention(uid, name)} ketma-ket <b>{MAX_MISSED_TURNS} marta</b> savol bermagani uchun "
@@ -2591,7 +2636,7 @@ async def turn_timer(chat_id: int, chat_title: str, turn_seq: int):
 
 async def vote_timer(chat_id: int, chat_title: str, turn_seq: int):
     try:
-        await asyncio.sleep(VOTE_TIMEOUT)
+        await asyncio.sleep(recovery.remaining(games.get(chat_id, {}).get("deadline"), VOTE_TIMEOUT))
     except asyncio.CancelledError:
         return
 
@@ -2685,6 +2730,7 @@ async def next_turn(chat_id: int, chat_title: str):
         parse_mode="HTML"
     )
     game["turn_msg_id"] = turn_msg.message_id
+    game["deadline"] = time.time() + TURN_TIMEOUT
     game["timer_task"] = asyncio.create_task(turn_timer(chat_id, safe_title, turn_seq))
 
 
@@ -2741,31 +2787,9 @@ async def resolve_votes(chat_id: int, chat_title: str, auto_timeout: bool = Fals
             rank_idx = game["guessed_count"]
             game["guessed_count"] += 1
             asker["points"] = asker.get("points", 0) + pts
-            add_points(
-                asker_id,
-                pts,
-                chat_id=chat_id,
-                full_name=asker.get("name"),
-                username=asker.get("username"),
-            )
-
             base_trophies = 25 if rank_idx == 0 else (15 if rank_idx == 1 else 10)
-            base_diamonds = 15 if rank_idx == 0 else (8 if rank_idx == 1 else 5)
-            inv = get_user_inv(str(asker_id))
-            mult = 1
-            if inv.get("double", 0) > 0:
-                inv["double"] -= 1
-                mult = 2
-                save_stats(stats_data)
-
-            t_gain = base_trophies * mult
-            d_gain = base_diamonds * mult
-            asker["trophies_delta"] = t_gain
-            asker["diamonds_delta"] = d_gain
-            asker["settled"] = True
-            add_trophies(asker_id, t_gain)
-            add_diamonds(asker_id, d_gain)
-            record_game_participation(asker_id, won=True)
+            result = settle_player(game, asker_id, True, base_trophies, WIN_DIAMONDS, pts, chat_id)
+            t_gain, d_gain, mult = result["trophies"], result["diamonds"], result["mult"]
 
             x2_note = " ⚡ <b>(2x faollashtirildi!)</b>" if mult == 2 else ""
             await bot.send_message(
@@ -2807,7 +2831,7 @@ async def trigger_continue(chat_id: int, chat_title: str) -> tuple[bool, str]:
     return True, "Navbat qayta davom ettirildi."
 
 
-async def build_profil_text(uid: int) -> str:
+async def build_profil_text(uid: int, lang: str = "uz") -> str:
     uid_str = str(uid)
     label = await resolve_display_name(uid_str)
     trophies = stats_data["trophies"].get(uid_str, 0)
@@ -2819,59 +2843,59 @@ async def build_profil_text(uid: int) -> str:
     inv = get_user_inv(uid_str)
     save_stats(stats_data)
     return (
-        f"💎 <b>Profil va Balans</b>\n\n"
+        f"💎 <b>{bot_locale.panel(lang, 'Profil va Balans')}</b>\n\n"
         f"👤 {label}\n"
-        f"🎖 Unvon: <b>{esc(title_label)}</b>\n"
-        f"🏆 Kuboklar: <b>{trophies}</b>\n"
-        f"💎 Olmoslar: <b>{diamonds}</b>\n"
-        f"📊 Perstat ball: <b>{perstat_pts}</b>\n"
-        f"🎮 O‘yinlar / G‘alabalar: <b>{played}</b> / <b>{wins}</b>\n\n"
-        f"🎒 <b>Zaxira buyumlar:</b>\n"
-        f"• 💡 Maslahat: <b>{inv.get('hints', 0)} ta</b>\n"
-        f"• 🔄 Rol almashtirish: <b>{inv.get('rerolls', 0)} ta</b>\n"
-        f"• ⚡ 2x Mukofot: <b>{inv.get('double', 0)} ta</b>"
+        f"🎖 {bot_locale.panel(lang, 'Unvon')}: <b>{esc(title_label)}</b>\n"
+        f"🏆 {bot_locale.panel(lang, 'Kuboklar')}: <b>{trophies}</b>\n"
+        f"💎 {bot_locale.panel(lang, 'Olmoslar')}: <b>{diamonds}</b>\n"
+        f"📊 {bot_locale.panel(lang, 'Perstat ball')}: <b>{perstat_pts}</b>\n"
+        f"🎮 {bot_locale.panel(lang, 'O‘yinlar / G‘alabalar')}: <b>{played}</b> / <b>{wins}</b>\n\n"
+        f"🎒 <b>{bot_locale.panel(lang, 'Zaxira buyumlar')}:</b>\n"
+        f"• 💡 {bot_locale.panel(lang, 'Maslahat')}: <b>{inv.get('hints', 0)}{ ' ta' if lang == 'uz' else ''}</b>\n"
+        f"• 🔄 {bot_locale.panel(lang, 'Rol almashtirish')}: <b>{inv.get('rerolls', 0)}{ ' ta' if lang == 'uz' else ''}</b>\n"
+        f"• ⚡ {bot_locale.panel(lang, '2x Mukofot')}: <b>{inv.get('double', 0)}{ ' ta' if lang == 'uz' else ''}</b>"
     )
 
 
-async def build_shop_text(uid: int) -> str:
+async def build_shop_text(uid: int, lang: str = "uz") -> str:
     uid_str = str(uid)
     diamonds = stats_data["diamonds"].get(uid_str, 0)
     inv = get_user_inv(uid_str)
     return (
-        f"🛒 <b>Olmos Do‘koni</b>\n"
-        f"💎 Sizning balansingiz: <b>{diamonds} olmos</b>\n\n"
-        f"🎒 Zaxirangiz: 💡 <b>{inv.get('hints', 0)}</b> | 🔄 <b>{inv.get('rerolls', 0)}</b> | ⚡ <b>{inv.get('double', 0)}</b>\n\n"
-        f"• <b>💡 Sirli Maslahat ({HINT_COST} 💎):</b> O‘yin vaqtida rolingiz bo‘yicha 1 ta sirli ip uchi.\n"
-        f"• <b>🔄 Rolni almashtirish ({REROLL_COST} 💎):</b> Navbat vaqtida rolingizni yangisiga almashtirish.\n"
-        f"• <b>⚡ 2x Mukofot ({DOUBLE_COST} 💎):</b> Keyingi g‘alabadagi kubok va olmosni 2 barobar oshiradi.\n"
-        f"• <b>👑 Unvonlar:</b> Profilingizda ko‘rinadigan maxsus maqom."
+        f"🛒 <b>{bot_locale.panel(lang, 'Olmos Do‘koni')}</b>\n"
+        f"💎 {bot_locale.panel(lang, 'Sizning balansingiz')}: <b>{diamonds} {bot_locale.panel(lang, 'olmos')}</b>\n\n"
+        f"🎒 {bot_locale.panel(lang, 'Zaxirangiz')}: 💡 <b>{inv.get('hints', 0)}</b> | 🔄 <b>{inv.get('rerolls', 0)}</b> | ⚡ <b>{inv.get('double', 0)}</b>\n\n"
+        f"• <b>💡 {bot_locale.panel(lang, 'Maslahat') if lang != 'uz' else 'Sirli Maslahat'} ({HINT_COST} 💎):</b> {bot_locale.panel(lang, 'O‘yin vaqtida rolingiz bo‘yicha 1 ta sirli ip uchi.')}\n"
+        f"• <b>🔄 {bot_locale.panel(lang, 'Rol almashtirish') if lang != 'uz' else 'Rolni almashtirish'} ({REROLL_COST} 💎):</b> {bot_locale.panel(lang, 'Navbat vaqtida rolingizni yangisiga almashtirish.')}\n"
+        f"• <b>⚡ {bot_locale.panel(lang, '2x Mukofot')} ({DOUBLE_COST} 💎):</b> {bot_locale.panel(lang, 'Keyingi g‘alabadagi kubok va olmosni 2 barobar oshiradi.')}\n"
+        f"• <b>👑 {bot_locale.panel(lang, 'Unvonlar')}:</b> {bot_locale.panel(lang, 'Profilingizda ko‘rinadigan maxsus maqom.')}"
     )
 
 
-async def build_bonus_text(uid: int) -> str:
+async def build_bonus_text(uid: int, lang: str = "uz") -> str:
     uid_str = str(uid)
     diamonds = stats_data["diamonds"].get(uid_str, 0)
     sub_done = uid_str in stats_data["sub_bonus_claimed"]
-    sub_status = "✅ Olingan" if sub_done else f"🎁 Mavjud (+{SUB_BONUS_DIAMONDS} 💎)"
+    sub_status = f"✅ {bot_locale.panel(lang, 'Olingan')}" if sub_done else f"🎁 {bot_locale.panel(lang, 'Mavjud')} (+{SUB_BONUS_DIAMONDS} 💎)"
 
     last_d = stats_data["last_daily"].get(uid_str, 0)
     rem = int(DAILY_COOLDOWN_SEC - (time.time() - last_d))
     if rem <= 0:
-        daily_status = f"🎁 Mavjud (+{DAILY_BONUS_DIAMONDS} 💎)"
+        daily_status = f"🎁 {bot_locale.panel(lang, 'Mavjud')} (+{DAILY_BONUS_DIAMONDS} 💎)"
     else:
         hrs = rem // 3600
         mins = (rem % 3600) // 60
-        daily_status = f"⏳ {hrs}s {mins}m qoldi"
+        daily_status = f"⏳ {hrs}s {mins}m {bot_locale.panel(lang, 'qoldi')}"
 
     return (
-        f"🎁 <b>Bepul Olmos Markazi</b>\n"
-        f"💎 Balansingiz: <b>{diamonds} olmos</b>\n\n"
-        f"1. <b>Kanal va guruhga a’zolik bonusi</b> (@menkimman1oyini & @menkimmanofficial): {sub_status}\n"
-        f"2. <b>Kunlik bonus (24 soatda 1 marta):</b> {daily_status}"
+        f"🎁 <b>{bot_locale.panel(lang, 'Bepul Olmos Markazi')}</b>\n"
+        f"💎 {bot_locale.panel(lang, 'Sizning balansingiz') if lang != 'uz' else 'Balansingiz'}: <b>{diamonds} {bot_locale.panel(lang, 'olmos')}</b>\n\n"
+        f"1. <b>{bot_locale.panel(lang, 'Kanal va guruhga a’zolik bonusi')}</b> (@menkimman1oyini & @menkimmanofficial): {sub_status}\n"
+        f"2. <b>{bot_locale.panel(lang, 'Kunlik bonus (24 soatda 1 marta)')}:</b> {daily_status}"
     )
 
 
-async def build_top_text() -> str:
+async def build_top_text(lang: str = "uz") -> str:
     all_uids = set(stats_data["trophies"].keys()) | set(stats_data["scores"].keys()) | set(stats_data["diamonds"].keys())
     ranked = sorted(
         all_uids,
@@ -2889,11 +2913,11 @@ async def build_top_text() -> str:
         trophies = stats_data["trophies"].get(uid_str, 0)
         diamonds = stats_data["diamonds"].get(uid_str, 0)
         pts = stats_data["scores"].get(uid_str, 0)
-        lines.append(f"{idx + 1}. {label} — <b>{trophies} 🏆</b> | {diamonds} 💎 | {pts} ball")
+        lines.append(f"{idx + 1}. {label} — <b>{trophies} 🏆</b> | {diamonds} 💎 | {pts} {bot_locale.panel(lang, 'ball')}")
 
     save_stats(stats_data)
-    body = "\n".join(lines) if lines else "Hali reyting ma’lumotlari yo‘q."
-    return f"🏆 <b>Reyting (TOP-10 — Kuboklar bo‘yicha)</b>\n\n{body}"
+    body = "\n".join(lines) if lines else bot_locale.panel(lang, "Hali reyting ma’lumotlari yo‘q.")
+    return f"🏆 <b>{bot_locale.panel(lang, 'Reyting (TOP-10 — Kuboklar bo‘yicha)')}</b>\n\n{body}"
 
 
 @dp.message(Command("start"))
@@ -2912,51 +2936,59 @@ async def cmd_start(message: Message):
         "\n\n⚠️ <b>@menkimman1oyini</b> kanaliga hali obuna bo‘lmagansiz! O‘ynash uchun avval kanalga obuna bo‘ling."
         if not sub_ok else ""
     )
-    await message.answer(START_TEXT + sub_note, reply_markup=start_kb(room_id=room_id), parse_mode="HTML")
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
+    if not sub_ok:
+        sub_note = bot_locale.SUB.get(lang, sub_note)
+    await message.answer(bot_locale.START.get(lang, START_TEXT) + sub_note, reply_markup=start_kb(room_id=room_id, lang=lang), parse_mode="HTML")
 
 
 @dp.message(Command("help"))
 async def cmd_help(message: Message):
     u = message.from_user
     record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
-    await message.answer(GUIDE_TEXT, parse_mode="HTML")
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
+    await message.answer(bot_locale.guide(lang, GUIDE_TEXT, TURN_TIMEOUT, VOTE_TIMEOUT, MAX_MISSED_TURNS), parse_mode="HTML")
 
 
 @dp.message(Command("profil"))
 async def cmd_profil(message: Message):
     u = message.from_user
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
     if not u:
         return
     record_user(u.id, u.full_name, u.username)
-    txt = await build_profil_text(u.id)
+    txt = await build_profil_text(u.id, lang)
     await message.answer(txt, parse_mode="HTML")
 
 
 @dp.message(Command("shop"))
 async def cmd_shop(message: Message):
     u = message.from_user
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
     if not u:
         return
     record_user(u.id, u.full_name, u.username)
-    txt = await build_shop_text(u.id)
-    await message.answer(txt, reply_markup=shop_kb(), parse_mode="HTML")
+    txt = await build_shop_text(u.id, lang)
+    await message.answer(txt, reply_markup=shop_kb(lang), parse_mode="HTML")
 
 
 @dp.message(Command("bonus"))
 async def cmd_bonus(message: Message):
     u = message.from_user
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
     if not u:
         return
     record_user(u.id, u.full_name, u.username)
-    txt = await build_bonus_text(u.id)
-    await message.answer(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+    txt = await build_bonus_text(u.id, lang)
+    await message.answer(txt, reply_markup=bonus_kb(lang), parse_mode="HTML")
 
 
 @dp.message(Command("top"))
 async def cmd_top(message: Message):
     u = message.from_user
+    lang = bot_locale.locale(stats_data, u.id if u else None, message.chat.type)
     record_user(u.id if u else None, u.full_name if u else None, u.username if u else None)
-    txt = await build_top_text()
+    txt = await build_top_text(lang)
     await message.answer(txt, parse_mode="HTML")
 
 
@@ -2965,27 +2997,29 @@ async def on_menu_cb(callback: CallbackQuery):
     if not callback.message or not callback.from_user:
         return
     uid = callback.from_user.id
+    lang = bot_locale.locale(stats_data, uid, callback.message.chat.type)
     record_user(uid, callback.from_user.full_name, callback.from_user.username)
     action = callback.data.split(":", 1)[1]
 
     if action == "start":
-        await callback.message.edit_text(START_TEXT, reply_markup=start_kb(), parse_mode="HTML")
+        lang = bot_locale.locale(stats_data, uid, callback.message.chat.type)
+        await callback.message.edit_text(bot_locale.START.get(lang, START_TEXT), reply_markup=start_kb(lang=lang), parse_mode="HTML")
     elif action == "profil":
-        txt = await build_profil_text(uid)
+        txt = await build_profil_text(uid, lang)
         back_kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")]
+            [InlineKeyboardButton(text="⬅️ " + bot_locale.panel(lang, "Asosiy menyu"), callback_data="menu:start")]
         ])
         await callback.message.edit_text(txt, reply_markup=back_kb, parse_mode="HTML")
     elif action == "shop":
-        txt = await build_shop_text(uid)
-        await callback.message.edit_text(txt, reply_markup=shop_kb(), parse_mode="HTML")
+        txt = await build_shop_text(uid, lang)
+        await callback.message.edit_text(txt, reply_markup=shop_kb(lang), parse_mode="HTML")
     elif action == "bonus":
-        txt = await build_bonus_text(uid)
-        await callback.message.edit_text(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+        txt = await build_bonus_text(uid, lang)
+        await callback.message.edit_text(txt, reply_markup=bonus_kb(lang), parse_mode="HTML")
     elif action == "top":
-        txt = await build_top_text()
+        txt = await build_top_text(lang)
         back_kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="⬅️ Asosiy menyu", callback_data="menu:start")]
+            [InlineKeyboardButton(text="⬅️ " + bot_locale.panel(lang, "Asosiy menyu"), callback_data="menu:start")]
         ])
         await callback.message.edit_text(txt, reply_markup=back_kb, parse_mode="HTML")
     await callback.answer()
@@ -2993,9 +3027,14 @@ async def on_menu_cb(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def on_buy_cb(callback: CallbackQuery):
+    lang = bot_locale.locale(stats_data, callback.from_user.id if callback.from_user else None, callback.message.chat.type if callback.message else None)
+    if upgrade.root(stats_data).get("freeze"):
+        await callback.answer(bot_locale.notice(lang, "freeze"), show_alert=True)
+        return
     if not callback.message or not callback.from_user:
         return
     uid = callback.from_user.id
+    lang = bot_locale.locale(stats_data, uid, callback.message.chat.type)
     uid_str = str(uid)
     record_user(uid, callback.from_user.full_name, callback.from_user.username)
 
@@ -3006,67 +3045,66 @@ async def on_buy_cb(callback: CallbackQuery):
 
     if item == "hint":
         if diamonds < HINT_COST:
-            await callback.answer(f"Olmos yetarli emas! ({HINT_COST} 💎 kerak)", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "funds", cost=HINT_COST), show_alert=True)
             return
-        add_diamonds(uid, -HINT_COST)
-        inv["hints"] = inv.get("hints", 0) + 1
-        save_stats(stats_data)
-        await callback.answer("💡 1 ta Sirli Maslahat xarid qilindi!")
+        economy.commit(stats_data, uid, -HINT_COST, "hint", lambda: inv.__setitem__("hints", inv.get("hints", 0) + 1), save_stats)
+        await callback.answer(bot_locale.notice(lang, "hint"))
     elif item == "reroll":
         if diamonds < REROLL_COST:
-            await callback.answer(f"Olmos yetarli emas! ({REROLL_COST} 💎 kerak)", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "funds", cost=REROLL_COST), show_alert=True)
             return
-        add_diamonds(uid, -REROLL_COST)
-        inv["rerolls"] = inv.get("rerolls", 0) + 1
-        save_stats(stats_data)
-        await callback.answer("🔄 1 ta Rol almashtirish xarid qilindi!")
+        economy.commit(stats_data, uid, -REROLL_COST, "reroll", lambda: inv.__setitem__("rerolls", inv.get("rerolls", 0) + 1), save_stats)
+        await callback.answer(bot_locale.notice(lang, "reroll"))
     elif item == "double":
         if diamonds < DOUBLE_COST:
-            await callback.answer(f"Olmos yetarli emas! ({DOUBLE_COST} 💎 kerak)", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "funds", cost=DOUBLE_COST), show_alert=True)
             return
-        add_diamonds(uid, -DOUBLE_COST)
-        inv["double"] = inv.get("double", 0) + 1
-        save_stats(stats_data)
-        await callback.answer("⚡ 1 ta 2x Mukofot xarid qilindi!")
+        economy.commit(stats_data, uid, -DOUBLE_COST, "double", lambda: inv.__setitem__("double", inv.get("double", 0) + 1), save_stats)
+        await callback.answer(bot_locale.notice(lang, "double"))
     else:
         matched = next((t for t in TITLES_CATALOG if t[0] == item), None)
         if not matched:
-            await callback.answer("Noma’lum mahsulot.", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "unknown"), show_alert=True)
             return
         t_key, t_label, t_price = matched
         if t_key in owned_titles:
             stats_data["active_title"][uid_str] = t_key
             save_stats(stats_data)
-            await callback.answer(f"Unvon faollashtirildi: {t_label}")
+            await callback.answer(bot_locale.notice(lang, "activate", title=t_label))
         else:
             if diamonds < t_price:
-                await callback.answer(f"Olmos yetarli emas! ({t_price} 💎 kerak)", show_alert=True)
+                await callback.answer(bot_locale.notice(lang, "funds", cost=t_price), show_alert=True)
                 return
-            add_diamonds(uid, -t_price)
-            owned_titles.append(t_key)
-            stats_data["active_title"][uid_str] = t_key
-            save_stats(stats_data)
-            await callback.answer(f"Unvon xarid qilindi: {t_label}!")
+            def grant_title():
+                owned_titles.append(t_key)
+                stats_data["active_title"][uid_str] = t_key
+            economy.commit(stats_data, uid, -t_price, "title", grant_title, save_stats)
+            await callback.answer(bot_locale.notice(lang, "title", title=t_label))
 
-    txt = await build_shop_text(uid)
+    txt = await build_shop_text(uid, lang)
     try:
-        await callback.message.edit_text(txt, reply_markup=shop_kb(), parse_mode="HTML")
+        await callback.message.edit_text(txt, reply_markup=shop_kb(lang), parse_mode="HTML")
     except Exception:
         pass
 
 
 @dp.callback_query(F.data.startswith("bonus:"))
 async def on_bonus_cb(callback: CallbackQuery):
+    lang = bot_locale.locale(stats_data, callback.from_user.id if callback.from_user else None, callback.message.chat.type if callback.message else None)
+    if upgrade.root(stats_data).get("freeze"):
+        await callback.answer(bot_locale.notice(lang, "freeze"), show_alert=True)
+        return
     if not callback.message or not callback.from_user:
         return
     uid = callback.from_user.id
+    lang = bot_locale.locale(stats_data, uid, callback.message.chat.type)
     uid_str = str(uid)
     record_user(uid, callback.from_user.full_name, callback.from_user.username)
     action = callback.data.split(":", 1)[1]
 
     if action == "check_sub":
         if uid_str in stats_data["sub_bonus_claimed"]:
-            await callback.answer("Bu bonus allaqachon olingan!", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "claimed"), show_alert=True)
             return
 
         ch_ok = await check_channel_subscribed(uid)
@@ -3079,15 +3117,16 @@ async def on_bonus_cb(callback: CallbackQuery):
 
         if not (ch_ok and gr_ok):
             await callback.answer(
-                "Avval @menkimman1oyini kanal va @menkimmanofficial guruhga a’zo bo‘ling!",
+                bot_locale.notice(lang, "membership"),
                 show_alert=True
             )
             return
 
-        stats_data["sub_bonus_claimed"].append(uid_str)
-        save_stats(stats_data)
-        add_diamonds(uid, SUB_BONUS_DIAMONDS)
-        await callback.answer(f"Tabriklaymiz! +{SUB_BONUS_DIAMONDS} 💎 olmos berildi!", show_alert=True)
+        if upgrade.root(stats_data).get("freeze") or uid_str in stats_data["sub_bonus_claimed"]:
+            await callback.answer(bot_locale.notice(lang, "unavailable"), show_alert=True)
+            return
+        economy.commit(stats_data, uid, SUB_BONUS_DIAMONDS, "subscription_bonus", lambda: stats_data["sub_bonus_claimed"].append(uid_str), save_stats)
+        await callback.answer(bot_locale.notice(lang, "sub", amount=SUB_BONUS_DIAMONDS), show_alert=True)
 
     elif action == "daily":
         last_d = stats_data["last_daily"].get(uid_str, 0)
@@ -3095,17 +3134,15 @@ async def on_bonus_cb(callback: CallbackQuery):
         if rem > 0:
             hrs = rem // 3600
             mins = (rem % 3600) // 60
-            await callback.answer(f"Kunlik bonus hali ochilmadi. {hrs}s {mins}m kuting.", show_alert=True)
+            await callback.answer(bot_locale.notice(lang, "wait", hrs=hrs, mins=mins), show_alert=True)
             return
 
-        stats_data["last_daily"][uid_str] = time.time()
-        save_stats(stats_data)
-        add_diamonds(uid, DAILY_BONUS_DIAMONDS)
-        await callback.answer(f"Kunlik bonus: +{DAILY_BONUS_DIAMONDS} 💎 olmos!", show_alert=True)
+        economy.commit(stats_data, uid, DAILY_BONUS_DIAMONDS, "daily_bonus", lambda: stats_data["last_daily"].__setitem__(uid_str, time.time()), save_stats)
+        await callback.answer(bot_locale.notice(lang, "daily", amount=DAILY_BONUS_DIAMONDS), show_alert=True)
 
-    txt = await build_bonus_text(uid)
+    txt = await build_bonus_text(uid, lang)
     try:
-        await callback.message.edit_text(txt, reply_markup=bonus_kb(), parse_mode="HTML")
+        await callback.message.edit_text(txt, reply_markup=bonus_kb(lang), parse_mode="HTML")
     except Exception:
         pass
 
@@ -3118,7 +3155,7 @@ async def on_use_hint(callback: CallbackQuery):
     uid_str = str(uid)
     inv = get_user_inv(uid_str)
     if inv.get("hints", 0) <= 0:
-        await callback.answer("Maslahatingiz qolmagan! Do‘kondan xarid qiling.", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "no_hint"), show_alert=True)
         return
 
     target_game = None
@@ -3128,7 +3165,7 @@ async def on_use_hint(callback: CallbackQuery):
             break
 
     if not target_game:
-        await callback.answer("Hozir faol o‘yinda emassiz.", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "no_game"), show_alert=True)
         return
 
     p = target_game["players"][uid]
@@ -3148,7 +3185,7 @@ async def on_use_hint(callback: CallbackQuery):
         )
     except Exception:
         await callback.message.answer(f"💡 <b>Sirli maslahat:</b> {hint_txt}", parse_mode="HTML")
-    await callback.answer("Maslahat ko‘rsatildi!")
+    await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "hint_shown"))
 
 
 @dp.callback_query(F.data == "use_reroll")
@@ -3159,7 +3196,7 @@ async def on_use_reroll(callback: CallbackQuery):
     uid_str = str(uid)
     inv = get_user_inv(uid_str)
     if inv.get("rerolls", 0) <= 0:
-        await callback.answer("Rol almashtirish imkoniyatingiz qolmagan!", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "no_reroll"), show_alert=True)
         return
 
     target_chat_id = None
@@ -3171,7 +3208,7 @@ async def on_use_reroll(callback: CallbackQuery):
             break
 
     if not target_game or target_chat_id is None:
-        await callback.answer("Hozir faol o‘yinda emassiz.", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "no_game"), show_alert=True)
         return
 
     p = target_game["players"][uid]
@@ -3198,9 +3235,7 @@ async def on_use_reroll(callback: CallbackQuery):
             try:
                 await bot.send_message(
                     oid,
-                    f"🔄 <b>{esc(safe_title)}</b> — <b>{esc(p['name'])}</b> rolini almashtirdi!\n"
-                    f"Yangi roli: <b>{esc(new_role)}</b>\n"
-                    f"<i>{esc(new_desc)}</i>",
+                    bot_locale.game_message(stats_data, oid, "changed", group=esc(safe_title), name=esc(p['name']), role=esc(new_role), desc=esc(new_desc)),
                     parse_mode="HTML"
                 )
             except Exception:
@@ -3211,7 +3246,7 @@ async def on_use_reroll(callback: CallbackQuery):
         await callback.message.edit_reply_markup(reply_markup=p_kb if p_kb.inline_keyboard else None)
     except Exception:
         pass
-    await callback.answer("Rolingiz yangilandi! (O‘zingiz ko‘rmaysiz)")
+    await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "rerolled"))
 
 
 @dp.message(Command("stats"))
@@ -3385,6 +3420,9 @@ async def cmd_newgame(message: Message):
 
 @dp.callback_query(F.data == "ng_choice:group")
 async def on_ng_choice_group(callback: CallbackQuery):
+    if upgrade.root(stats_data).get("maintenance"):
+        await callback.answer("Texnik tanaffus", show_alert=True)
+        return
     if not callback.message or not callback.from_user:
         return
     chat_id = callback.message.chat.id
@@ -3427,6 +3465,9 @@ async def on_ng_choice_group(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "ng_choice:webapp")
 async def on_ng_choice_webapp(callback: CallbackQuery):
+    if upgrade.root(stats_data).get("maintenance"):
+        await callback.answer("Texnik tanaffus", show_alert=True)
+        return
     if not callback.message or not callback.from_user:
         return
     chat_id = callback.message.chat.id
@@ -3452,6 +3493,9 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
 
 
 async def create_group_webapp_room_message(callback: CallbackQuery, mode: str):
+    if upgrade.root(stats_data).get("maintenance"):
+        await callback.answer("Texnik tanaffus", show_alert=True)
+        return
     if not callback.message or not callback.from_user:
         return
     chat_id = callback.message.chat.id
@@ -3527,6 +3571,9 @@ async def on_webapp_pool(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("select_mode:"))
 async def on_select_mode(callback: CallbackQuery):
+    if upgrade.root(stats_data).get("maintenance"):
+        await callback.answer("Texnik tanaffus", show_alert=True)
+        return
     if not callback.message:
         return
     chat_id = callback.message.chat.id
@@ -3571,11 +3618,13 @@ async def on_select_mode(callback: CallbackQuery):
         await callback.answer("Shaxsiy xabarni tekshiring!")
         return
 
-    mode_title, pool = MODE_POOLS.get(mode, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    mode_title = MODE_POOLS[mode][0]
+    pool = role_editor.effective(MODE_POOLS, stats_data, mode)
     goal_line = get_mode_goal(mode)
     game["mode"] = mode
     game["pool"] = pool
     game["status"] = "lobby"
+    game["deadline"] = time.time() + 300
     game["timer_task"] = asyncio.create_task(group_lobby_timer(chat_id, game))
 
     await callback.message.edit_text(
@@ -3593,6 +3642,9 @@ async def on_select_mode(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("rl_pool:"))
 async def on_rl_pool(callback: CallbackQuery):
+    if upgrade.root(stats_data).get("maintenance"):
+        await callback.answer("Texnik tanaffus", show_alert=True)
+        return
     uid = callback.from_user.id
     sess = offline_sessions.get(uid)
     if not sess:
@@ -3628,7 +3680,8 @@ async def cmd_rl_distribute(message: Message):
         return
 
     pool_key = sess.get("pool_key", "random")
-    title, pool = MODE_POOLS.get(pool_key, ("🎲 Asosiy o‘yin (Random)", ROLES))
+    title = MODE_POOLS[pool_key][0]
+    pool = role_editor.effective(MODE_POOLS, stats_data, pool_key)
     available = list(pool)
     random.shuffle(available)
 
@@ -3693,7 +3746,7 @@ async def on_join(callback: CallbackQuery):
     try:
         await bot.send_message(
             user.id,
-            f"✅ <b>{esc(callback.message.chat.title or 'Guruh')}</b> guruhidagi o‘yinga qo‘shildingiz!",
+            bot_locale.game_message(stats_data, user.id, "joined", group=esc(callback.message.chat.title or 'Guruh')),
             parse_mode="HTML"
         )
     except Exception:
@@ -3763,7 +3816,7 @@ async def cmd_startgame(message: Message):
 
 async def group_lobby_timer(chat_id: int, game: dict):
     try:
-        await asyncio.sleep(300)
+        await asyncio.sleep(recovery.remaining(game.get("deadline"), 300))
     except asyncio.CancelledError:
         return
     if games.get(chat_id) is not game or game.get("status") != "lobby":
@@ -3778,6 +3831,7 @@ async def group_lobby_timer(chat_id: int, game: dict):
 async def start_group_game(chat_id: int, game: dict):
     if games.get(chat_id) is not game or game.get("status") != "lobby" or len(game["players"]) < 2:
         return
+    game.setdefault("reward_match_id", uuid.uuid4().hex)
     cancel_timer(game)
     record_group(chat_id)
     migrate_legacy_scores_to_group(chat_id)
@@ -3827,8 +3881,7 @@ async def start_group_game(chat_id: int, game: dict):
         try:
             await bot.send_message(
                 target_uid,
-                f"🤫 <b>{esc(safe_title)}</b> — Rollar tarqatildi!\n"
-                f"Boshqa o‘yinchilarning rollari va qisqacha ma’lumot:\n\n{others_text}",
+                bot_locale.game_message(stats_data, target_uid, "roles", group=esc(safe_title), others=others_text),
                 parse_mode="HTML"
             )
         except Exception:
@@ -3876,23 +3929,22 @@ async def on_found_answer(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     game = games.get(chat_id)
     if not game or game["status"] != "playing" or game["phase"] != "waiting_question":
-        await callback.answer("Hozir bu tugma faol emas.", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "inactive"), show_alert=True)
         return
 
     uid = callback.from_user.id
     if uid != current_player_id(game):
-        await callback.answer("Hozir sizning navbatingiz emas!", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "not_turn"), show_alert=True)
         return
 
     upsert_profile(uid, callback.from_user.full_name, callback.from_user.username)
     game["players"][uid]["missed_turns"] = 0
     pending_guess[uid] = chat_id
-    await callback.answer("Botga shaxsiy xabarda javobingizni yozing!")
+    await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "guess_prompt"))
     try:
         await bot.send_message(
             uid,
-            "💡 <b>Javobni topdim</b> tugmasini bosdingiz!\n"
-            "Siz <b>kim yoki nima deb o‘ylaysiz</b>? Javobni shu yerga yozib yuboring:",
+            bot_locale.game_message(stats_data, uid, "guess"),
             parse_mode="HTML"
         )
     except Exception:
@@ -3961,7 +4013,8 @@ async def on_private_text(message: Message):
         parse_mode="HTML"
     )
     game["poll_msg_id"] = poll_msg.message_id
-    await message.answer("✅ Taxminingiz guruhga yuborildi! Ovoz berish natijasini kuting.")
+    await message.answer(bot_locale.game_alert(stats_data, uid, "guess_sent"))
+    game["deadline"] = time.time() + VOTE_TIMEOUT
     game["timer_task"] = asyncio.create_task(
         vote_timer(chat_id, game.get("chat_title") or "Guruh", turn_seq)
     )
@@ -4003,6 +4056,7 @@ async def on_group_question(message: Message):
         parse_mode="HTML"
     )
     game["poll_msg_id"] = poll_msg.message_id
+    game["deadline"] = time.time() + VOTE_TIMEOUT
     game["timer_task"] = asyncio.create_task(
         vote_timer(chat_id, message.chat.title or game.get("chat_title") or "Guruh", turn_seq)
     )
@@ -4013,7 +4067,7 @@ async def on_any_vote(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     game = games.get(chat_id)
     if not game or game["status"] != "playing":
-        await callback.answer("Ovoz berish faol emas.")
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_inactive"))
         return
 
     phase = game["phase"]
@@ -4022,17 +4076,17 @@ async def on_any_vote(callback: CallbackQuery):
     elif phase == "voting_guess" and callback.data.startswith("gvote:"):
         choice = callback.data.split(":")[1]
     else:
-        await callback.answer("Bu ovoz berish allaqachon yakunlangan.")
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_closed"))
         return
 
     voter_id = callback.from_user.id
     if voter_id not in game["players"] or voter_id == current_player_id(game):
-        await callback.answer("Siz bu savol/taxminga ovoz bera olmaysiz!", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_denied"), show_alert=True)
         return
 
     upsert_profile(voter_id, callback.from_user.full_name, callback.from_user.username)
     game["votes"][voter_id] = choice
-    await callback.answer("Ovozingiz qabul qilindi!")
+    await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_ok"))
 
     if phase == "voting_question":
         c1 = sum(1 for v in game["votes"].values() if v == "yes")
@@ -4058,14 +4112,14 @@ async def on_finish_vote(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     game = games.get(chat_id)
     if not game or not game["phase"].startswith("voting_"):
-        await callback.answer("Faol ovoz berish yo‘q.")
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_missing"))
         return
 
     if not game["votes"]:
-        await callback.answer("Hali hech kim ovoz bermadi!", show_alert=True)
+        await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_empty"), show_alert=True)
         return
 
-    await callback.answer("Yakunlandi!")
+    await callback.answer(bot_locale.game_alert(stats_data, callback.from_user.id, "vote_done"))
     await resolve_votes(chat_id, callback.message.chat.title or game.get("chat_title") or "Guruh")
 
 
@@ -4075,15 +4129,319 @@ async def cors_middleware(request: web.Request, handler):
         resp = web.Response(status=200)
     else:
         resp = await handler(request)
+    if request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
     resp.headers["Access-Control-Allow-Origin"] = "*"
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp
 
 
+
+LEVELS = [(0,"Boshlovchi"),(10,"Havaskor"),(25,"Izquvar"),(50,"Bilimdon"),(100,"Professional"),(250,"Usta"),(500,"Afsona"),(1000,"Mutlaq daho")]
+LEAGUES = [(0,"Bronza"),(100,"Kumush"),(300,"Oltin"),(600,"Platina"),(1000,"Olmos"),(2000,"Master"),(3500,"Legend")]
+
+def progress_profile(uid):
+    key = str(uid)
+    wins = stats_data["wins"].get(key, 0)
+    trophies = stats_data["trophies"].get(key, 0)
+    return {"level": next(n for v,n in reversed(LEVELS) if wins >= v), "league": next(n for v,n in reversed(LEAGUES) if trophies >= v), "milestones": [{"wins":v,"name":n,"unlocked":wins>=v} for v,n in LEVELS], "months":stats_data.get("progress_events",{}).get(key,{}), "wins":wins, "trophies":trophies}
+
+async def api_progress(request):
+    user = await authenticate_request(request)
+    if not user: return web.json_response({"ok":False}, status=401)
+    return web.json_response({"ok":True, **progress_profile(user["id"])})
+
+async def api_owner_overview(request):
+    user = await authenticate_request(request)
+    if not user or user["id"] != OWNER_ID: return web.json_response({"ok":False}, status=403)
+    return web.json_response({"ok":True,"users":len(stats_data["users"]),"groups":len(stats_data["groups"]),"mini_rooms":sum(r.get("status") in ("lobby","playing") for r in rooms.values()),"economy":stats_data.get("diamond_totals",{}),"feedback":stats_data.get("feedback",[])})
+
+async def api_feedback(request):
+    user = await authenticate_request(request)
+    if not user: return web.json_response({"ok":False}, status=401)
+    body = await request.json()
+    msg = str(body.get("text", "")).strip()[:1000]
+    if not msg: return web.json_response({"ok":False}, status=400)
+    entries = stats_data.setdefault("feedback", [])
+    if any(e["uid"] == user["id"] and time.time()-e["ts"] < 60 for e in entries[-100:]): return web.json_response({"ok":False,"error":"Bir daqiqa kuting"},status=429)
+    entries.append({"uid":user["id"],"text":msg,"ts":time.time()})
+    save_stats(stats_data)
+    return web.json_response({"ok":True})
+
+
+COSMETICS = {"galaxy": ("Galaxy ramka", 100), "royal": ("Royal ramka", 150), "ice": ("Ice ramka", 100), "fire": ("Fire ramka", 120), "emerald": ("Emerald ramka", 120), "midnight": ("Midnight banner", 150)}
+
+COSMETICS.update({"legend": ("Legend ramka", 250), "lightning": ("Lightning ramka", 180), **{ "banner_"+k: (k.title()+" banner", 150) for k in ("galaxy","royal","ice","fire","emerald")}})
+
+async def api_extras(request):
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok": False}, status=401)
+    uid = str(user["id"])
+    extra = stats_data.setdefault("extras", {}).setdefault(uid, {})
+    if request.method == "POST":
+        body = await request.json()
+        action = body.get("action")
+        key = str(body.get("key", ""))
+        if action == "buy" and key in COSMETICS:
+            if upgrade.root(stats_data).get("freeze"):
+                return web.json_response({"ok":False,"error":"Do‘kon vaqtincha yopilgan"},status=503)
+            owned = extra.setdefault("owned", [])
+            price = COSMETICS[key][1]
+            if key not in owned:
+                if stats_data["diamonds"].get(uid, 0) < price:
+                    return web.json_response({"ok": False, "error": "Olmos yetarli emas"}, status=400)
+                economy.commit(stats_data, uid, -price, "cosmetic", lambda: owned.append(key), save_stats)
+        elif action == "equip" and (key == "" or key in extra.get("owned", [])):
+            if not equip(extra, key, body.get("slot")):
+                return web.json_response({"ok": False}, status=400)
+        elif action == "showcase":
+            extra["showcase"] = [k for k in body.get("items", []) if k in extra.get("owned", [])][:6]
+        else:
+            return web.json_response({"ok": False}, status=400)
+        save_stats(stats_data)
+    wins = stats_data["wins"].get(uid, 0)
+    games_count = stats_data["games_played"].get(uid, 0)
+    achievements = [{"name": n, "unlocked": wins >= v, "target": v} for v,n in LEVELS if v] + [{"name": "Birinchi g‘alaba", "unlocked": wins >= 1, "target": 1}]
+    return web.json_response({"ok": True, "passport": "MK-" + uid, "wins": wins, "games": games_count, "achievements": achievements, "catalog": [{"key": k, "name": v[0], "price": v[1]} for k,v in COSMETICS.items()], "owned": extra.get("owned", []), "equipped": extra.get("equipped", ""), "cosmetics": visible_cosmetics(extra), "showcase": extra.get("showcase", []), "history": extra.get("history", []), "months": stats_data.get("progress_events", {}).get(uid, {})})
+
+async def api_premium(request):
+    user = await authenticate_request(request)
+    if not user: return web.json_response({"ok":False},status=401)
+    uid=user["id"]
+    r=upgrade.root(stats_data)
+    p=upgrade.player(stats_data,uid)
+    try:
+        if request.method == "POST":
+            b=await request.json(); a=b.get("action")
+            if a=="claim":
+                if r.get("freeze"): raise ValueError("Olmos amallari vaqtincha yopilgan")
+                upgrade.claim(stats_data,uid,b.get("key"))
+            elif a=="vote" and r.get("flags",{}).get("polls",True): upgrade.vote(stats_data,uid,b.get("key"),b.get("choice"))
+            elif a=="referral":
+                if not upgrade.referral_register(stats_data,uid,b.get("inviter")): raise ValueError("Taklif qabul qilinmadi")
+            elif a=="privacy": p["private"]=bool(b.get("private"))
+            elif a=="owner" and uid==OWNER_ID:
+                k=b.get("key")
+                if k=="maintenance": r[k]=bool(b.get("value"))
+                elif k=="event": upgrade.create_event(stats_data,b.get("title"),int(b.get("start")),int(b.get("end")),b.get("description",""),b.get("souvenir",False),b.get("diamonds",0), b.get("theme",""), b.get("music",""))
+                elif k=="poll": upgrade.create_poll(stats_data,b.get("title"),b.get("options"),int(b.get("hours",24)))
+                elif k=="flag" and b.get("flag") in ("polls","daily_tasks"): r.setdefault("flags",{})[b["flag"]]=bool(b.get("value"))
+                else: raise ValueError("Noma’lum amal")
+            else: raise ValueError("Ruxsat yo‘q yoki amal noma’lum")
+            save_stats(stats_data)
+    except (ValueError,TypeError,KeyError) as e:
+        return web.json_response({"ok":False,"error":str(e)},status=400)
+    result={"ok":True,"tasks":upgrade.daily(stats_data,uid) if r.get("flags",{}).get("daily_tasks",True) else [],"polls":upgrade.public_polls(stats_data,uid) if r.get("flags",{}).get("polls",True) else [],"streak":p.get("best_streak",0),"maintenance":r.get("maintenance",False)}
+    result.update(referrals=p.get("referral_count",0),souvenirs=p.get("souvenirs",[]),events=upgrade.events(stats_data))
+    me=await bot.get_me()
+    result["referral_link"]=f"https://t.me/{me.username}?startapp=ref_{uid}"
+    if uid==OWNER_ID: result["owner"]={"flags":r.get("flags",{}),"maintenance":r.get("maintenance",False)}
+    return web.json_response(result,headers={"Cache-Control":"no-store"})
+
+async def api_center(request):
+    user = await authenticate_request(request)
+    if not user: return web.json_response({"ok":False},status=401)
+    uid = user["id"]
+    try:
+        if request.method == "POST":
+            body = await request.json()
+            if body.get("action") in ("reply", "announce"):
+                center.owner_action(stats_data,uid,OWNER_ID,body)
+            else: center.settings(stats_data,uid,body)
+            save_stats(stats_data)
+        result = center.view(stats_data,uid)
+        if uid == OWNER_ID:
+            result["owner"] = {"feedback": [dict(index=i, **e) for i,e in enumerate(stats_data.get("feedback",[]))][-100:], "users":len(stats_data["users"]), "groups":len(stats_data["groups"]), "economy":stats_data.get("diamond_totals",{})}
+        return web.json_response({"ok":True,**result},headers={"Cache-Control":"no-store"})
+    except PermissionError: return web.json_response({"ok":False},status=403)
+    except (ValueError,TypeError,KeyError,AttributeError) as e: return web.json_response({"ok":False,"error":str(e)},status=400)
+
+async def api_public_profile(request):
+    user = await authenticate_request(request)
+    if not user: return web.json_response({"ok":False},status=401)
+    profile = center.public_profile(stats_data,user["id"],request.query.get("id",""))
+    return web.json_response({"ok":bool(profile),"profile":profile},status=200 if profile else 404,headers={"Cache-Control":"no-store"})
+
+async def api_control(request):
+    user = await authenticate_request(request)
+    if not user or user["id"] != OWNER_ID:
+        return web.json_response({"ok":False}, status=403)
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if body.get("action") in ("reward_freeze", "release_rewards"):
+                rewards.control(stats_data, user["id"], OWNER_ID, body["action"], body.get("value"), save_stats)
+            elif body.get("action") == "close_room":
+                rid = body.get("room_id")
+                if not isinstance(rid, str): raise ValueError("Xona ID xato")
+                async with get_room_lock(rid):
+                    room = rooms.get(rid)
+                    if not room or room.get("status") not in ("lobby", "playing"):
+                        raise ValueError("Faol xona topilmadi")
+                    cancel_room_timer(room)
+                    task = room.pop("lobby_timer_task", None)
+                    if task and not task.done(): task.cancel()
+                    room.update(status="finished", phase="finished", deadline=0)
+                    add_room_chat(room, None, "Tizim", "Administrator xonani yopdi.", "system")
+                    audit = upgrade.root(stats_data).setdefault("audit", [])
+                    audit.append({"action":"close_room", "room_id":rid, "ts":time.time()})
+                    del audit[:-200]
+            else:
+                owner_tools.apply(stats_data,user["id"],OWNER_ID,body)
+            if body.get("action") not in ("reward_freeze", "release_rewards"):
+                save_stats(stats_data)
+        except (ValueError,TypeError,KeyError) as e:
+            return web.json_response({"ok":False,"error":str(e)},status=400)
+    r=upgrade.root(stats_data)
+    return web.json_response({"ok":True,"users":len(stats_data["users"]),"groups":len(stats_data["groups"]),"rooms":sum(x.get("status") in ("lobby","playing") for x in rooms.values()),"economy":stats_data.get("diamond_totals",{}),"maintenance":r.get("maintenance",False),"freeze":r.get("freeze",False),"reward_freeze":r.get("reward_freeze",False),"pending_rewards":rewards.pending_summary(stats_data),"active_rooms":[{"id":rid,"status":x.get("status")} for rid,x in rooms.items() if x.get("status") in ("lobby","playing")],"feedback":[dict(e,index=i) for i,e in enumerate(stats_data.get("feedback",[]))][-100:],"audit":r.get("audit",[])[-30:],"events":upgrade.events(stats_data,True),"polls":owner_tools.poll_summary(stats_data),"flags":{k:r.get("flags",{}).get(k,True) for k in ("polls","daily_tasks")}},headers={"Cache-Control":"no-store"})
+
+async def api_inbox(request):
+    user=await authenticate_request(request)
+    if not user: return web.json_response({"ok":False},status=401)
+    if request.method=="POST":
+        b=await request.json(); p=upgrade.player(stats_data,user["id"])
+        for k in ("private","announcements"):
+            if type(b.get(k)) is bool: p[k]=b[k]
+        save_stats(stats_data)
+    return web.json_response({"ok":True,**owner_tools.inbox(stats_data,user["id"])},headers={"Cache-Control":"no-store"})
+
+async def api_roles(request):
+    user = await authenticate_request(request)
+    if not user or user['id'] != OWNER_ID:
+        return web.json_response({'ok':False},status=403)
+    try:
+        mode = request.query.get('mode','random')
+        if request.method == 'POST':
+            body = await request.json()
+            role_editor.apply(MODE_POOLS,stats_data,user['id'],OWNER_ID,body)
+            save_stats(stats_data)
+            mode = body['mode']
+        return web.json_response({'ok':True,'modes':list(MODE_POOLS),'roles':role_editor.catalog(MODE_POOLS,stats_data,mode)},headers={'Cache-Control':'no-store'})
+    except (ValueError,TypeError,KeyError):
+        return web.json_response({'ok':False,'error':'Rol ma’lumotlari xato'},status=400)
+
+async def api_spectate(request):
+    import spectator
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({'ok':False},status=401)
+    rid = request.query.get('room','').strip().upper()
+    if rid not in rooms:
+        return web.json_response({'ok':False,'error':'Xona topilmadi'},status=404)
+    async with get_room_lock(rid):
+        room = rooms.get(rid)
+        if not room or room.get('status') not in ('playing','finished'):
+            return web.json_response({'ok':False,'error':'Faol o‘yin topilmadi'},status=404)
+        eligible, _, _ = await ensure_player_eligibility(user['id'], group_id=room.get('group_id'))
+        if not eligible:
+            return web.json_response({'ok':False,'error':'Kirish shartlari bajarilmagan'},status=403)
+        return web.json_response({'ok':True,'room':spectator.view(room)},headers={'Cache-Control':'no-store'})
+
+async def api_museum(request):
+    import museum
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({'ok':False}, status=401)
+    try:
+        year = int(request.query.get('year', time.gmtime().tm_year))
+        result = museum.report(stats_data, user['id'], year)
+    except (ValueError, TypeError):
+        return web.json_response({'ok':False}, status=400)
+    return web.json_response({'ok':True, **result}, headers={'Cache-Control':'no-store'})
+
+async def api_diagnostics(request):
+    user = await authenticate_request(request)
+    if not user or user["id"] != OWNER_ID:
+        return web.json_response({"ok":False}, status=403)
+    result = await asyncio.to_thread(diagnostics.snapshot, stats_data.copy(), rooms.copy(), games.copy(), STATS_FILE)
+    return web.json_response({"ok":True, **result}, headers={"Cache-Control":"no-store"})
+
+async def api_backups(request):
+    user = await authenticate_request(request)
+    if not user or user['id'] != OWNER_ID:
+        return web.json_response({'ok':False}, status=403)
+    try:
+        if request.method == 'POST':
+            await asyncio.to_thread(backups.create, STATS_FILE, 'private_backups')
+        result = await asyncio.to_thread(backups.inventory, 'private_backups')
+        return web.json_response({'ok':True,'backups':result}, headers={'Cache-Control':'no-store'})
+    except (OSError, ValueError):
+        return web.json_response({'ok':False,'error':'Backup failed'}, status=503)
+
+async def api_economy(request):
+    user = await authenticate_request(request)
+    if not user or user["id"] != OWNER_ID:
+        return web.json_response({"ok":False}, status=403)
+    return web.json_response({"ok":True, **economy.report(stats_data), "transactions": economy.transactions(stats_data, request.query.get("flagged") == "1")}, headers={"Cache-Control":"no-store"})
+
+from sandbox_game import Sandbox
+owner_sandbox = Sandbox()
+
+async def api_sandbox(request):
+    user = await authenticate_request(request)
+    if not user or user['id'] != OWNER_ID:
+        return web.json_response({'ok':False}, status=403)
+    try:
+        if request.method == 'POST':
+            data = await request.json()
+            result = owner_sandbox.action(data.get('action'), data.get('text'))
+        else:
+            result = owner_sandbox.state()
+        return web.json_response({'ok':True, **result}, headers={'Cache-Control':'no-store'})
+    except (ValueError, AttributeError, TypeError):
+        return web.json_response({'ok':False,'error':'Invalid sandbox action'}, status=400)
+
+import language
+import bot_locale
+
+async def api_language(request):
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({'ok': False}, status=401)
+    headers = {'Cache-Control': 'no-store'}
+    if request.method == 'POST':
+        try:
+            body = await request.json()
+            value = language.set_language(stats_data, user['id'], body.get('language'), save_stats)
+        except (ValueError, TypeError, AttributeError):
+            return web.json_response({'ok': False}, status=400, headers=headers)
+    else:
+        value = language.get(stats_data, user['id'])
+    return web.json_response({'ok': True, 'language': value}, headers=headers)
+
 async def start_web_server():
     app = web.Application(middlewares=[cors_middleware])
+    if os.path.isdir("audio"):
+        app.router.add_static("/audio/", "audio", show_index=False)
+    app.router.add_get("/api/language", api_language)
+    app.router.add_post("/api/language", api_language)
+    app.router.add_get("/api/sandbox", api_sandbox)
+    app.router.add_post("/api/sandbox", api_sandbox)
+    app.router.add_get("/api/economy", api_economy)
+    app.router.add_get("/api/backups", api_backups)
+    app.router.add_post("/api/backups", api_backups)
+    app.router.add_get("/api/diagnostics", api_diagnostics)
+    app.router.add_get("/api/museum", api_museum)
+    app.router.add_get("/api/spectate", api_spectate)
+    app.router.add_get("/api/roles", api_roles)
+    app.router.add_post("/api/roles", api_roles)
+    app.router.add_get("/api/center", api_center)
+    app.router.add_post("/api/center", api_center)
+    app.router.add_get("/api/public-profile", api_public_profile)
+    app.router.add_get("/api/control", api_control)
+    app.router.add_post("/api/control", api_control)
+    app.router.add_get("/api/inbox", api_inbox)
+    app.router.add_post("/api/inbox", api_inbox)
+    app.router.add_get("/api/premium", api_premium)
+    app.router.add_post("/api/premium", api_premium)
     app.router.add_get("/api/state", api_state)
+    app.router.add_get("/api/extras", api_extras)
+    app.router.add_post("/api/extras", api_extras)
+    app.router.add_get("/api/progress", api_progress)
+    app.router.add_get("/api/owner/overview", api_owner_overview)
+    app.router.add_post("/api/feedback", api_feedback)
     app.router.add_post("/api/room/create", api_room_create)
     app.router.add_post("/api/room/join", api_room_join)
     app.router.add_post("/api/room/start", api_room_start)
@@ -4106,13 +4464,68 @@ async def start_web_server():
     await site.start()
 
 
+RECOVERY_FILE = "private_game_state.json"
+CRASH_FILE = "private_game_checkpoint.json"
+
+async def checkpoint_loop():
+    while True:
+        try:
+            recovery.checkpoint(CRASH_FILE, STATS_FILE, rooms, games)
+        except Exception:
+            logging.exception("Game checkpoint failed")
+        await asyncio.sleep(5)
+
+
+async def restore_games():
+    try:
+        saved_rooms, saved_games = recovery.recover_latest(RECOVERY_FILE, CRASH_FILE, STATS_FILE)
+        # Persist the recovered state before removing the graceful snapshot.
+        recovery.checkpoint(CRASH_FILE, STATS_FILE, saved_rooms, saved_games)
+        if os.path.exists(RECOVERY_FILE):
+            os.unlink(RECOVERY_FILE)
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.exception("Game recovery failed; preserving snapshots and stopping startup")
+        raise
+    rooms.update(saved_rooms)
+    games.update(saved_games)
+    for rid, room in rooms.items():
+        if room.get("status") == "lobby":
+            room["lobby_timer_task"] = asyncio.create_task(room_lobby_timer(rid))
+        elif room.get("status") == "playing":
+            phase = room.get("phase", "")
+            if phase == "waiting_question" or phase.startswith("voting_"):
+                fn = room_turn_timer if phase == "waiting_question" else room_vote_timer
+                room["timer_task"] = asyncio.create_task(fn(rid, room["turn_seq"]))
+    for cid, game in games.items():
+        if game.get("status") == "lobby":
+            game["timer_task"] = asyncio.create_task(group_lobby_timer(cid, game))
+        elif game.get("status") == "playing":
+            phase = game.get("phase", "")
+            if phase == "waiting_question" or phase.startswith("voting_"):
+                fn = turn_timer if phase == "waiting_question" else vote_timer
+                game["timer_task"] = asyncio.create_task(fn(cid, game.get("chat_title", "Guruh"), game["turn_seq"]))
+
 async def main():
     try:
         await bot.set_my_description(SHORT_BOT_DESCRIPTION)
     except Exception:
         pass
+    await restore_games()
     await start_web_server()
-    await dp.start_polling(bot)
+    checkpoint_task = asyncio.create_task(checkpoint_loop())
+    backup_task = asyncio.create_task(backups.monitor(STATS_FILE, "private_backups"))
+    monitor_task = asyncio.create_task(diagnostics.monitor(bot, OWNER_ID, stats_data, rooms, games, STATS_FILE, save_stats))
+    try:
+        await dp.start_polling(bot)
+    finally:
+        checkpoint_task.cancel()
+        await asyncio.gather(checkpoint_task, return_exceptions=True)
+        recovery.checkpoint(RECOVERY_FILE, STATS_FILE, rooms, games)
+        if os.path.exists(CRASH_FILE):
+            os.unlink(CRASH_FILE)
+        backup_task.cancel()
+        monitor_task.cancel()
+        await asyncio.gather(monitor_task, backup_task, return_exceptions=True)
 
 
 if __name__ == "__main__":

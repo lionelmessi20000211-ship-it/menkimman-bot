@@ -1,0 +1,26 @@
+INTERMEDIATE BUILD — NOT PRODUCTION READY
+Added: daily game/win counters and one-time claims, streak tracking, polls with one vote per user, owner-only poll creation and flags, maintenance guard on room creation and group mode choice, UI for these features. Existing code retained. UTC task reset; poll duration UI defaults to 24 hours. Tests cover helper functions only. Python and JS syntax checked. No live Telegram or VPS tests. Freeze is not exposed as an owner control because not all economy paths are guarded. Privacy storage is not a complete privacy system. Remaining: full approved requirements, including complete audio assets, spectator restrictions, referral verification, comprehensive owner center, persistence/recovery, complete cosmetics, localization, privacy enforcement, event builder, diagnostics, reports, full integration tests. Do not deploy as final release.
+
+Stage 3: 160 original procedural WAV files, static audio route, bounded lazy audio cache, loop playback, ducking, mixer choices and visibility stop. WAV structure and JS/Python syntax verified; audible quality and real-device playback not tested. Full feature list remains incomplete.
+Stage 4: referral deep link, one referrer before first recorded game, verification after three recorded games, milestone souvenirs, active scheduled event display and owner event creation. Referral anti-collusion is incomplete; rewards are souvenirs, not equippable cosmetics. Events do not yet include tasks/music/rewards. Six helper tests and syntax checks; no live integration. Not production ready.
+Stage 5: persistent in-app announcement/feedback notifications, read status, category opt-outs, owner-only reply and broadcast, owner summary panel, privacy toggle and privacy-checked public profile endpoint. Privacy applies to new endpoint only, not existing rankings or other profile surfaces. Broadcast is in-app only and synchronous; no Telegram delivery or large-scale load test. Four new helper tests. Remaining requirements are not complete; no live Telegram integration.
+
+Stage 5: owner control panel, announcements, private feedback replies, leaderboard name masking, inbox preferences. Not full privacy or complete owner center. No live Telegram tests.
+
+Stage 6: owner-only role editor with non-destructive persisted overrides, effective role pools for new games, local accent/font presets. Three helper tests added. No live integration; design presets are local and do not cover all requested design options.
+
+Stage 7: authenticated read-only spectator endpoint and polling panel. Free text is intentionally redacted to prevent role leakage; no next-game queue or automatic late-join transition yet. Two projection tests; no live integration.
+
+Stage 8: private annual/monthly recorded statistics, milestone museum, souvenirs and inventory listing, text report copy. Missing historical months and award dates are not fabricated. No image sharing, detailed match metrics or live integration yet. Three helper tests added.
+
+Stage 9: five-step Uzbek onboarding with skip/revisit, local Auto/Eco/Standard/Ultra preference and reduced-motion Eco CSS. Standard/Ultra currently share existing rendering; no server performance changes or multilingual onboarding. Browser and Telegram integration not tested.
+
+Stage 10: owner-only diagnostic endpoint and panel, periodic Telegram API check, stats JSON readability, negative balances and audio count checks, private alerts and daily/weekly cumulative snapshots at 09:00 Asia/Tashkent (first eligible cycle). Persisted report markers; not exactly-once if crash occurs after sending. Weekly reports are cumulative, not weekly deltas. No live Telegram delivery test, timer diagnostics, backup validation, or complete economy analytics. Three helper tests added. Not production ready.
+
+Stage 11: private hourly validated statistics snapshots, retention of 30 snapshots, owner-only backup metadata API and UI. Restore remains manual with service stopped; no live integration test. Backups contain statistics only, not live rooms. One new automated test covers validation, rotation and throttling. Not production ready.
+
+Stage 12: six allowlisted Mini App room themes, host selection at creation, shared room serialization and CSS backgrounds/header. Group-created rooms default to standard; no theme-specific music or restart persistence added. Two helper tests; no browser or Telegram integration. Not production ready.
+Stage 13: animated CSS frames and banners, separate equipment slots, legacy ownership retained, previews, profile/ranking/game initial avatars. 29 tests passed. No live browser or Telegram integration. Not production ready.
+Stage 14: persisted net balance deltas, owner-only period report, purchase categories. Existing balances baseline only; unclassified direct changes, no full transaction-level audit or freeze. 31 helper tests; no live integration.
+
+Stage 24: recovery hardening; 50 unit tests passed.
