@@ -32,7 +32,7 @@ def load(path):
         for key in ('players','votes'):
             if key in item: item[key]={int(k):v for k,v in item[key].items()}
         for message in item.get('chat',[]):
-            if 'reactions' in message: message['reactions']={int(k):v for k,v in message['reactions'].items()}
+            if 'reactions' in message: message['reactions']={str(k):v for k,v in message['reactions'].items()}
         item['timer_task']=None; item['lobby_timer_task']=None
     return rooms,games
 

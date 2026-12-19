@@ -1105,6 +1105,7 @@ def load_stats() -> dict:
                     "role_overrides": data.get("role_overrides", {}),
                     "diagnostic_state": data.get("diagnostic_state", {}),
                     "reward_receipts": data.get("reward_receipts", {}),
+                    "pending_rewards": data.get("pending_rewards", {}),
                     **({"economy_ledger": data["economy_ledger"]} if "economy_ledger" in data else {}),
                 }
         except Exception as exc:
@@ -1914,6 +1915,7 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
             "my_vote": room.get("votes", {}).get(uid),
         },
         "rem_sec": rem_sec,
+        "phase_seconds": TURN_TIMEOUT if room.get("phase") == "waiting_question" else VOTE_TIMEOUT,
         "players": players_list,
         "chat": [
             {
@@ -2014,6 +2016,27 @@ async def ensure_player_eligibility(uid: int, group_id: int | None = None) -> tu
 # ================= HTTP API HANDLERS =================
 poll_eligibility_cache = performance.PollCache()
 
+# Count authenticated Mini App sessions once per Telegram ID.
+_last_seen = {}
+_next_sweep = 0.0
+
+def record_presence(uid, owner):
+    global _next_sweep
+    now = time.monotonic()
+    _last_seen[uid] = now
+    if now >= _next_sweep:
+        for key, seen in list(_last_seen.items()):
+            if now - seen >= 45:
+                del _last_seen[key]
+        _next_sweep = now + 45
+    if uid != owner:
+        return {}
+    return {"admin_activity": {
+        "online": sum(now - seen < 45 for seen in _last_seen.values()),
+        "playing": sum(r.get("status") == "playing"
+                       for pool in (rooms, games) for r in pool.values())
+    }}
+
 async def api_state(request: web.Request) -> web.Response:
     user = await authenticate_request(request)
     if not user:
@@ -2055,6 +2078,7 @@ async def api_state(request: web.Request) -> web.Response:
     return web.json_response({
         "ok": True,
         "eligible": eligible,
+        **record_presence(uid, OWNER_ID),
         "requirements": reqs,
         "user": {
             "id": uid,
