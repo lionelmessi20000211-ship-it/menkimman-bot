@@ -440,6 +440,13 @@ body[data-scene]:not([data-scene=doom]) :is(#roomHeader button,#tab-home .join,#
 body[data-scene]:not([data-scene=doom]) .player-item.active-turn .avatar{outline-color:var(--edge);box-shadow:0 0 9px var(--edge)}
 body.mk-eco .stageArt *,body.mk-eco .stageArt:after,body.mk-eco .stageArt:before{animation:none!important}
 @supports not (height:1dvh){#tab-home .stageArt{height:40vh}body.live-chat{height:100vh}}
+</style><style>
+#homeScenes{display:flex;gap:4px;padding:3px;margin:9px 0 4px;background:#030915db;border:1px solid #ffffff30;border-radius:15px;flex-shrink:0}
+#tab-home #homeScenes button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:2px 4px;margin:0;font:600 clamp(11px,3.2vw,14px)/1.2 Arial;letter-spacing:0;border:1px solid transparent;border-radius:11px;box-shadow:none;background:none;color:#d3dbea}
+#tab-home #homeScenes button:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tint);box-shadow:0 0 8px var(--tint)}
+#tab-home #homeScenes button[aria-pressed=true]{color:white;border-color:var(--tint);background:var(--wash)}
+@media(max-height:750px){#tab-home .stageArt{height:min(41dvh,91vw,calc(100dvh - 350px));min-height:160px}}
+@media(max-width:350px){#tab-home #homeScenes button{font-size:10px;padding:2px;gap:3px}}
 </style></head>
 <body>
 <div id="starting" style="position:fixed;inset:0;z-index:2147483647;background:#071422;color:white;text-align:center;padding:30vh 12px 0"><h2>🎭 Men Kimman?</h2><p id="statusLine">Telegram bilan bog‘lanmoqda…</p><button onclick="location.reload()">Qayta urinish</button></div>
@@ -476,6 +483,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
     <div class="tab active" id="tab-home"><div class="card"><div class="home-identity"><span id="homeAvatar" class="avatar">?</span><div><strong id="homeName">Men Kimman?</strong><small id="homeLevel"></small></div></div><div class="wallet"><span id="gems"></span><span id="cups"></span></div>
 <button class="gear" aria-label="Sozlamalar" onclick="toggleSettings()">⚙</button>
 <div id="advance"><span></span></div>
+<div id="homeScenes" role="group" aria-label="Fon tanlash"></div>
 <div class="stageArt" role="img" aria-label="Men Kimman? Doomsday"><span class="embers"></span><span class="bolt"></span></div>
 
 <button class="launch" onclick="switchTab('room')"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path fill="#001608" d="M3 1L19 10L3 19Z"/></svg>　O‘yinni boshlash</button>
@@ -1199,10 +1207,26 @@ const epic=document.getElementById('epicAudio');
 let epicNode,epicGain;
 const scenePick=document.getElementById('scenePick'),songPick=document.getElementById('songPick');
 const tracks=['doom','space','city'];
+const homeScenes=document.getElementById('homeScenes');
+for(const option of scenePick.options){
+ const button=document.createElement('button');
+ button.type='button';
+ button.value=option.value;
+ button.textContent=option.text;
+ const tint={doom:'#6df8aa',space:'#ffcc68',city:'#ff6679'}[option.value];
+ button.style.setProperty('--tint',tint);
+ button.style.setProperty('--wash',tint+'29');
+ button.onclick=()=>{
+   scenePick.value=option.value;
+   scenePick.dispatchEvent(new Event('change'));
+ };
+ homeScenes.appendChild(button);
+}
 let trackIndex=0;
 function updateMedia(){
  const scene=scenePick.value, choice=songPick.value;
  document.body.dataset.scene=scene;
+ for(const button of homeScenes.children)button.setAttribute('aria-pressed',String(button.value===scene));
  document.querySelector('.stageArt').setAttribute('aria-label','Men Kimman? '+scenePick.selectedOptions[0].text);
  mkStore.setItem('mk-scene',scene);mkStore.setItem('mk-song',choice);
  const track=choice==='auto'?scene:choice==='all'?tracks[trackIndex]:choice;
