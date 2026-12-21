@@ -441,35 +441,55 @@ body[data-scene]:not([data-scene=doom]) .player-item.active-turn .avatar{outline
 body.mk-eco .stageArt *,body.mk-eco .stageArt:after,body.mk-eco .stageArt:before{animation:none!important}
 @supports not (height:1dvh){#tab-home .stageArt{height:40vh}body.live-chat{height:100vh}}
 </style><style>
-#homeScenes{display:flex;gap:4px;padding:3px;margin:9px 0 4px;background:#030915db;border:1px solid #ffffff30;border-radius:15px;flex-shrink:0}
-#tab-home #homeScenes button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:2px 4px;margin:0;font:600 clamp(11px,3.2vw,14px)/1.2 Arial;letter-spacing:0;border:1px solid transparent;border-radius:11px;box-shadow:none;background:none;color:#d3dbea}
-#tab-home #homeScenes button:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tint);box-shadow:0 0 8px var(--tint)}
-#tab-home #homeScenes button[aria-pressed=true]{color:white;border-color:var(--tint);background:var(--wash)}
 @media(max-height:750px){#tab-home .stageArt{height:min(41dvh,91vw,calc(100dvh - 350px));min-height:160px}}
-@media(max-width:350px){#tab-home #homeScenes button{font-size:10px;padding:2px;gap:3px}}
 </style><style>
 body[data-scene=knight]{--hot:#08509e;--blue:#0a274a;--edge:#9cdcff;--sky:linear-gradient(152deg,#162e48,#030912 74%)}
 body[data-scene=frozen]{--hot:#3761bf;--blue:#35407e;--edge:#a3ffff;--sky:linear-gradient(155deg,#113246,#342160 68%,#061529)}
-#homeScenes{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:100%}
-#tab-home #homeScenes button{grid-column:span 2;padding:3px 0;min-width:0;min-height:36px;font-size:clamp(10px,3vw,14px)}
-#tab-home #homeScenes button:nth-child(n+4){grid-column:span 3}
 #tab-home .stageArt{height:min(44dvh,91vw,calc(100dvh - 390px),445px);min-height:165px}
-#tab-home .stageArt{--plate:url(/audio/mk/worlds.webp);--slot:0%;--span:300%}
-body[data-scene=city] #tab-home .stageArt{--slot:100%}
-body[data-scene=space] #tab-home .stageArt{--slot:50%}
-body[data-scene=knight] #tab-home .stageArt,body[data-scene=frozen] #tab-home .stageArt{--plate:url(/audio/mk/winter.webp);--span:200%}
-body[data-scene=frozen] #tab-home .stageArt{--slot:100%}
+body{--plate:url(/audio/mk/worlds.webp);--slot:0%;--span:300%}
+body[data-scene=city]{--slot:100%}
+body[data-scene=space]{--slot:50%}
+body[data-scene=knight],body[data-scene=frozen]{--plate:url(/audio/mk/winter.webp);--span:200%}
+body[data-scene=frozen]{--slot:100%}
 body[data-scene] #tab-home .stageArt{background:linear-gradient(transparent 54%,#020412ee),var(--plate) var(--slot) 50% / var(--span) 100% no-repeat!important;isolation:isolate}
 #tab-home .stageArt:before,#tab-home .stageArt:after{display:none!important}
 #maskStage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .sceneLogo{position:absolute;bottom:7%;width:100%;text-align:center;color:white;font:900 clamp(22px,9vw,45px)/1 Georgia,serif;text-shadow:0 3px 4px black,0 0 12px var(--edge);letter-spacing:-1px}
 #sceneTitle{display:block;color:var(--edge);font:700 clamp(10px,3vw,16px)/1.6 Arial;letter-spacing:.32em;text-transform:uppercase}
 @media(max-height:630px){.sceneLogo{font-size:22px;bottom:4%}}
+</style><style>
+body[data-scene=doom]{--sky:linear-gradient(155deg,#0c3024,#030c0a)}
+.sceneBar{display:flex;align-items:center;gap:12px;margin:5px 0;flex:none}
+.sceneBar #advance{margin:0;flex:1;min-width:0;border-color:var(--edge);background:linear-gradient(90deg,var(--hot) var(--pct,0%),#080f1b 0);color:white;text-shadow:0 1px 3px black}
+#tab-home #homeScenes{width:auto;max-width:54%;padding:0 8px;height:38px;min-height:38px;color:white;background:#09101c;border:1px solid var(--edge);font:600 12px Arial;border-radius:14px}
+#tab-home .stageArt{height:min(48dvh,94vw,calc(100dvh - 352px),445px);min-height:152px}
+body[data-scene] #lobbySetupCard{background:var(--sky);border:1px solid var(--edge);padding:14px;color:white;overflow:hidden}
+#lobbySetupCard .hero{background:linear-gradient(#06091530,#060916de 95%),var(--plate) var(--slot) 45% / var(--span) 130% no-repeat;margin:-14px -14px 14px;padding:5px 12px 15px;border-bottom:1px solid var(--edge);text-shadow:0 2px 5px black}
+#lobbySetupCard .hero h1{margin:3px;font-size:24px;color:white}
+#lobbySetupCard .hero small,#lobbySetupCard .card-title{color:var(--edge);font-weight:700}
+#lobbySetupCard .hero p,#lobbySetupCard .muted{color:#edf5ff}
+#lobbySetupCard .hero p{font-size:13px}
+#lobbyMask{width:138px;height:76px;display:block;margin:auto}
+#lobbySetupCard .grid-2{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+#lobbySetupCard #modeChoices{display:none}
+#lobbySetupCard :is(select,input),body.live-chat #gameChatCard input{color:#fff!important;min-width:0;border:1px solid var(--edge)!important;background:#08101eef!important;border-radius:14px;font-size:14px;padding:10px 6px}
+#lobbySetupCard select{width:100%}
+#lobbySetupCard button,#lobbySetupCard button.success{border:1px solid var(--edge);background:linear-gradient(145deg,var(--hot),var(--blue));color:white;box-shadow:inset 0 1px 5px #fff2}
+body[data-scene].live-chat #activeRoomArea #gameChatCard{background:linear-gradient(#03071673,#050918aa),var(--plate) var(--slot) center / var(--span) 100% no-repeat!important}
+body.live-chat #activeRoomArea #gameChatCard:before,body.live-chat #activeRoomArea #gameChatCard:after{display:none!important}
+#chatWeather{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.72}
+body.live-chat #gameChatCard #chatBox{background:transparent!important}
+body.live-chat #gameChatCard #chatHistory .chat-msg:not(.mine){background:#091321eb!important;color:white;border-color:#daeaff63}
+body.live-chat #gameChatCard #chatHistory .chat-msg.mine{color:white;background:linear-gradient(110deg,var(--blue),#080e1bf5)!important;border-color:var(--edge)}
+body.live-chat #gameChatCard #chatHistory .chat-msg :is(.muted,small){color:#dfeeff}
+body.live-chat #gameChatCard #inlineActions{background:#03081590}
+body.live-chat #gameChatCard #inlineActions:empty{display:none}
+body.live-chat #gameChatCard #inlineActions #voteCard{background:var(--sky);border-color:var(--edge);color:white}
 </style></head>
 <body>
 <div id="starting" style="position:fixed;inset:0;z-index:2147483647;background:#071422;color:white;text-align:center;padding:30vh 12px 0"><h2>🎭 Men Kimman?</h2><p id="statusLine">Telegram bilan bog‘lanmoqda…</p><button onclick="location.reload()">Qayta urinish</button></div>
 <script>
-function slowBoot(){document.getElementById('statusLine').textContent='Yuklash cho‘zildi. Internetni tekshiring va Telegram orqali qayta oching.'}
+function slowBoot(){const statusLine=document.getElementById('statusLine');if(statusLine)statusLine.textContent='Yuklash cho‘zildi. Internetni tekshiring va Telegram orqali qayta oching.'}
 setTimeout(slowBoot,8000);
 var mkStore={getItem:function(k){try{return window.localStorage.getItem(k)}catch(e){return null}},setItem:function(k,v){try{window.localStorage.setItem(k,v)}catch(e){}}};
 if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnProperty.call(a,k)};
@@ -500,8 +520,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
     <!-- XONA / O'YIN TABI -->
     <div class="tab active" id="tab-home"><div class="card"><div class="home-identity"><span id="homeAvatar" class="avatar">?</span><div><strong id="homeName">Men Kimman?</strong><small id="homeLevel"></small></div></div><div class="wallet"><span id="gems"></span><span id="cups"></span></div>
 <button class="gear" aria-label="Sozlamalar" onclick="toggleSettings()">⚙</button>
-<div id="advance"><span></span></div>
-<div id="homeScenes" role="group" aria-label="Fon tanlash"></div>
+<div class="sceneBar"><div id="advance"><span></span></div><select id="homeScenes" aria-label="Fon tanlash"></select></div>
 <div class="stageArt" role="img" aria-label="Men Kimman? Doomsday"><canvas id="maskStage" width="600" height="470"></canvas><div class="sceneLogo">MEN KIMMAN?<small id="sceneTitle"></small></div></div>
 
 <button class="launch" onclick="switchTab('room')"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path fill="#001608" d="M3 1L19 10L3 19Z"/></svg>　O‘yinni boshlash</button>
@@ -510,7 +529,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 <dialog id="rules"><h2>Qanday o‘ynaladi?</h2><p>1. Xona yarating va do‘stlaringizni taklif qiling. Kamida ikki kishi kerak.</p><p>2. «Rollar» orqali boshqalarning rolini ko‘ring. O‘z rolingiz sir qoladi.</p><p>3. Navbatingizda «Ha» yoki «Yo‘q» deb javob berish mumkin bo‘lgan savol yozing. Masalan, «Men sportchimanmi?»</p><p>4. Javobni bilsangiz, «Rolimni topdim» tugmasini bosing va taxminingizni yuboring. Qolganlar ovoz beradi.</p><form method="dialog"><button>Tushunarli</button></form></dialog>
 </div><div id="activity" hidden></div><div class="card"><div class="card-title" data-mk-text="21">Tezkor bo‘limlar</div><div id="upgradeProgress"></div><button class="secondary" onclick="showProgress()">🏆 Rivojlanish va kuboklar</button><button class="secondary" onclick="sendFeedback()" data-mk-text="22">Fikr bildirish</button><button id="ownerOverview" hidden onclick="showOwner()">🛡 Administrator</button><div class="grid-2"><button class="secondary" onclick="switchTab('room')" data-mk-text="23">Xonaga qo‘shilish</button><button class="secondary" onclick="switchTab('bonus')" data-mk-text="43">🎁 Bonuslar</button></div></div></div><div class="tab" id="tab-room">
       <div class="card" id="lobbySetupCard">
-        <div class="hero"><div class="hero-icon">🎭</div><small>DO‘STLAR BILAN O‘YIN</small><h1>Men Kimman?</h1><p>Sirli rollar. Qiziqarli savollar. Unutilmas o‘yin.</p></div><div class="card-title" data-mk-text="24">Yangi o‘yin</div>
+        <div class="hero"><canvas id="lobbyMask" width="300" height="170" aria-hidden="true"></canvas><small>DO‘STLAR BILAN O‘YIN</small><h1>Men Kimman?</h1><p>Sirli rollar. Qiziqarli savollar. Unutilmas o‘yin.</p></div><div class="card-title" data-mk-text="24">Yangi o‘yin</div>
         <div class="grid-2" style="margin-bottom:8px;">
           <div>
             <label class="muted" data-mk-text="25">Rejim</label>
@@ -581,7 +600,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         </div>
 
         <div id="clock"><strong></strong><time></time><i></i></div>
-        <div class="card" id="gameChatCard">
+        <div class="card" id="gameChatCard"><canvas id="chatWeather" width="400" height="520" aria-hidden="true"></canvas>
           <div class="card-title" data-mk-text="38">💬 Xona chati</div>
           <div class="chat-box" id="chatBox"><div id="chatHistory"></div></div><div id="inlineActions"></div>
           <div class="row">
@@ -1226,26 +1245,14 @@ let epicNode,epicGain;
 const scenePick=document.getElementById('scenePick'),songPick=document.getElementById('songPick');
 const tracks=['doom','space','city','knight','frozen'];
 const homeScenes=document.getElementById('homeScenes');
-for(const option of scenePick.options){
- const button=document.createElement('button');
- button.type='button';
- button.value=option.value;
- button.textContent=option.text;
- const tint={doom:'#6df8aa',space:'#ffcc68',city:'#ff6679',knight:'#8bc5ff',frozen:'#85faff'}[option.value];
- button.style.setProperty('--tint',tint);
- button.style.setProperty('--wash',tint+'29');
- button.onclick=()=>{
-   scenePick.value=option.value;
-   scenePick.dispatchEvent(new Event('change'));
- };
- homeScenes.appendChild(button);
-}
+for(const option of scenePick.options)homeScenes.add(new Option('◈  '+option.text,option.value));
+homeScenes.onchange=()=>{scenePick.value=homeScenes.value;scenePick.dispatchEvent(new Event('change'))};
 let trackIndex=0;
 function updateMedia(){
  const scene=scenePick.value, choice=songPick.value;
  document.body.dataset.scene=scene;
  document.getElementById('sceneTitle').textContent=scenePick.selectedOptions[0].text;
- for(const button of homeScenes.children)button.setAttribute('aria-pressed',String(button.value===scene));
+ homeScenes.value=scene;
  document.querySelector('.stageArt').setAttribute('aria-label','Men Kimman? '+scenePick.selectedOptions[0].text);
  mkStore.setItem('mk-scene',scene);mkStore.setItem('mk-song',choice);
  const requested=choice==='auto'?scene:choice==='all'?tracks[trackIndex]:choice;
@@ -1442,6 +1449,90 @@ document.getElementById('starting').remove();
    const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');
    c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
  }
+ const atlas=new Image(),lobby=document.getElementById('lobbyMask').getContext('2d');
+ const tiles={doom:[1,52,558,365],space:[561,52,560,365],city:[1,496,558,405],knight:[562,482,559,416],frozen:[1,963,558,424]};
+ const surface=document.createElement('canvas');surface.width=600;surface.height=470;
+ const g=surface.getContext('2d');
+ function jewelMask(t,eco,scene,edge){
+   const [sx,sy,sw,sh]=tiles[scene], sway=sin(t*.96);
+   const yaw=.32*sway, pitch=.095*cos(t*.86),turn=scene==='city'?.095:.038;
+   // Perspective projection of the curved shell, with a raised bridge and receding temples.
+   const strips=eco?28:80;
+   function section(u){
+     const x=u*197,z=26+36*Math.exp(-u*u*39)-91*u*u;
+     const depth=z*cos(yaw)-x*sin(yaw),k=860/(895-depth);
+     return [(x*cos(yaw)+z*sin(yaw))*k,-depth*sin(pitch)*k,220*k];
+   }
+   g.clearRect(0,0,600,470);g.save();g.translate(300,216);
+   let left=section(-1);
+   for(let i=0;i<strips;i++){
+     const right=section(2*(i+1)/strips-1),h=(left[2]+right[2])/2;
+     g.drawImage(atlas,sx+i*sw/strips,sy,sw/strips+.4,sh,left[0],left[1]-h/2,right[0]-left[0]+.75,h);
+     left=right;
+   }
+   g.globalCompositeOperation='source-atop';
+   const x=215*sin(.76*t);
+   const sheen=g.createLinearGradient(x-72,-20,x+72,15);
+   sheen.addColorStop(0,'transparent');sheen.addColorStop(.48,edge+'12');sheen.addColorStop(.55,'#ffffff61');sheen.addColorStop(1,'transparent');
+   g.fillStyle=sheen;g.fillRect(-260,-155,520,310);g.restore();
+   c.save();c.translate(300+(scene==='city'?26:8)*sway,212+9*sin(t*1.44));c.rotate(turn*sway);
+   c.globalAlpha=.38;c.drawImage(surface,-300,-207);c.globalAlpha=1;c.drawImage(surface,-300,-216);
+   const glint=section(0);
+   glow(glint[0],glint[1]-42,15+7*cos(2*t),edge+'aa');
+   c.restore();
+   c.save();c.translate(300-6*sin(t),61+5*cos(t*1.62));c.rotate(.06*sin(t));
+   glow(0,2,58,edge+'58');c.drawImage(atlas,562,958,560,421,-56,-42,112,84);c.restore()
+ }
+ function lobbyArt(){
+   if(!atlas.naturalWidth||!lobby)return;
+   const tile=tiles[body.dataset.scene||'doom'];
+   lobby.clearRect(0,0,300,170);lobby.drawImage(atlas,...tile,12,1,276,168)
+ }
+ atlas.onload=()=>{lobbyArt();draw()};
+ atlas.src='/audio/mk/regalia.webp';
+ const weather=document.getElementById('chatWeather'), w=weather.getContext('2d');
+ // Keep the weather outside the scrolling message history.
+ function drawWeather(t,eco){
+   if(!w)return;
+   const s=body.dataset.scene, rain=s==='city'||s==='knight';
+   w.clearRect(0,0,400,520);
+   function mist(x,y,r,col){
+     const g=w.createRadialGradient(x,y,0,x,y,r);
+     g.addColorStop(0,col);g.addColorStop(1,'transparent');
+     w.fillStyle=g;w.fillRect(x-r,y-r,2*r,2*r)
+   }
+   if(s==='doom'){
+     for(let i=0;i<4;i++)mist(190+190*sin(.34*t+i),430+70*cos(t*.51+i),150,'#32ea8159');
+     const flick=Math.pow(Math.max(0,cos(t*.85)),36);
+     if(flick>.02){
+       w.strokeStyle='rgba(143,255,190,'+(.78*flick)+')';w.lineWidth=1.5;
+       w.beginPath();for(let j=0;j<15;j++)w.lineTo(270-6*j+15*sin(j*18.2),j*12);
+       w.stroke();mist(245,72,160,'rgba(67,255,150,'+.4*flick+')')
+     }
+   }else if(s==='knight'){
+     for(const side of [-1,1]){
+       const x=200+side*138, end=200+side*154*sin(.42*t);
+       const g=w.createLinearGradient(0,0,0,345);g.addColorStop(0,'#bcdeff08');g.addColorStop(1,'#e2f6ff70');
+       w.fillStyle=g;w.beginPath();w.moveTo(x,345);w.lineTo(end-52,0);w.lineTo(end+52,0);w.fill()
+     }
+   }else if(s==='city'){
+     mist(42,335+50*sin(t),115,'#ff123f60');mist(370,310+60*cos(t),100,'#007bff85')
+   }else if(s==='frozen'){
+     for(let i=0;i<48;i++){
+       w.fillStyle=i<26?'#50ffda2d':'#c595ff38';
+       w.fillRect(i*9,38+28*sin(i*.12+t*.6),10,50+23*cos(i*.18+t*.7))
+     }
+   }
+   if(s==='doom')return;
+   for(let i=0;i<(eco?22:85);i++){
+     const speed=1+i%5*.18;
+     const y=((i*153+t*speed*(rain?237:s==='space'?-6:24))%520+520)%520;
+     const x=(i*197+400+(rain?-y*.12:11*sin(t*.63+i)))%400;
+     w.fillStyle=w.strokeStyle='rgba(220,244,255,'+(.47+.33*sin(t*1.6+i))+')';
+     if(rain){w.beginPath();w.moveTo(x,y);w.lineTo(x-2,y+16);w.lineWidth=.85;w.stroke()}
+     else{w.beginPath();w.arc(x,y,.6+(i%4)*.46,0,2*PI);w.fill()}
+   }
+ }
  function frame(time,eco){
    const scene=body.dataset.scene||'doom',[edge,mid,deep]=palettes[scene];
    const rain=scene==='knight'||scene==='city', ice=scene==='frozen', orbit=scene==='space';
@@ -1469,6 +1560,7 @@ document.getElementById('starting').remove();
      else {c.fillStyle=edge;c.beginPath();c.arc(x,y,.7+i%4*.53,0,2*PI);c.fill()}
    }
    c.globalAlpha=1;
+   if(atlas.naturalWidth&&g){jewelMask(time,eco,scene,edge);return}
    c.save();c.translate(300+(scene==='city'?21:7)*sin(time*.86),195+10*sin(time*1.37));
    c.rotate((scene==='city'?.09:.035)*sin(time*.86));
    const yaw=.26*sin(time*.93),pitch=.1*cos(time*.83);
@@ -1514,11 +1606,14 @@ document.getElementById('starting').remove();
  let timer;
  function draw(){
    clearTimeout(timer);
-   if(document.hidden||!home.classList.contains('active')||body.classList.contains('live-chat'))return;
+   const chatting=body.classList.contains('live-chat');
+   if(document.hidden||(!chatting&&!home.classList.contains('active')))return;
    const still=reduce.matches||body.classList.contains('no-motion'),eco=body.classList.contains('mk-eco');
-   frame(still?0:performance.now()/1000,eco);
-   if(!still)timer=setTimeout(draw,eco?100:42)
+   const t=still?0:performance.now()/1000;
+   if(chatting)drawWeather(t,eco);else frame(t,eco);
+   if(!still)timer=setTimeout(draw,eco?120:chatting?65:42)
  }
+ new MutationObserver(lobbyArt).observe(body,{attributes:true,attributeFilter:["data-scene"]});
  const observer=new MutationObserver(draw);
  observer.observe(body,{attributes:true,attributeFilter:['class','data-scene']});
  observer.observe(home,{attributes:true,attributeFilter:['class']});
