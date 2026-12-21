@@ -433,7 +433,7 @@ body{--hot:#218553;--edge:#82fcc1;--blue:#124938}
 body[data-scene=space]{--art:url(/audio/mk/space.webp);--hot:#9c5409;--edge:#ffda79;--blue:#573213;--sky:radial-gradient(ellipse at 10% 12%,#50351d,transparent 44%),radial-gradient(#fff6 0.6px,transparent 1px) 0 0/37px 53px,#060b1a}
 body[data-scene=city]{--art:url(/audio/mk/city.webp);--hot:#bd0927;--edge:#ff8994;--blue:#0058b0;--sky:repeating-linear-gradient(99deg,transparent 0 20px,#528add12 21px,transparent 22px),linear-gradient(#040919,#10315b,#030719)}
 body[data-scene]:not([data-scene=doom]) #tab-home .stageArt{background:var(--art) left 16.6% / 200% 211% no-repeat;clip-path:none}
-body[data-scene]:not([data-scene=doom]) .stageArt *,body[data-scene]:not([data-scene=doom]) .stageArt:before,body[data-scene]:not([data-scene=doom]) .stageArt:after,body[data-scene]:not([data-scene=doom]) #gameChatCard:before,body[data-scene]:not([data-scene=doom]) #gameChatCard:after{display:none!important}
+body[data-scene]:not([data-scene=doom]) .stageArt:before,body[data-scene]:not([data-scene=doom]) .stageArt:after,body[data-scene]:not([data-scene=doom]) #gameChatCard:before,body[data-scene]:not([data-scene=doom]) #gameChatCard:after{display:none!important}
 body[data-scene]:not([data-scene=doom]):not(.light),body[data-scene]:not([data-scene=doom]):not(.light) :is(.topbar,.bottom-nav,#activeRoomArea,#gameChatCard,#tab-home>.card:first-child,#roomHeader,#rosterCard,#gameChatCard>.row){background:var(--sky)!important;border-color:var(--edge)!important}
 body[data-scene]:not([data-scene=doom]) :is(#tab-home .launch,.nav-btn.active,#clock,#gameChatCard .row button),body #modes button[aria-pressed=true]{background:linear-gradient(145deg,var(--hot),#140d20)!important;border:1px solid var(--edge)!important;box-shadow:inset 0 0 9px var(--hot)!important;color:white!important}
 body[data-scene]:not([data-scene=doom]) :is(#roomHeader button,#tab-home .join,#tab-home .quick button,#chatHistory .chat-msg.mine,#modes button[aria-pressed=false]){background:linear-gradient(135deg,var(--blue),#071128)!important;border-color:var(--edge)!important;color:white!important}
@@ -447,6 +447,24 @@ body.mk-eco .stageArt *,body.mk-eco .stageArt:after,body.mk-eco .stageArt:before
 #tab-home #homeScenes button[aria-pressed=true]{color:white;border-color:var(--tint);background:var(--wash)}
 @media(max-height:750px){#tab-home .stageArt{height:min(41dvh,91vw,calc(100dvh - 350px));min-height:160px}}
 @media(max-width:350px){#tab-home #homeScenes button{font-size:10px;padding:2px;gap:3px}}
+</style><style>
+body[data-scene=knight]{--hot:#08509e;--blue:#0a274a;--edge:#9cdcff;--sky:linear-gradient(152deg,#162e48,#030912 74%)}
+body[data-scene=frozen]{--hot:#3761bf;--blue:#35407e;--edge:#a3ffff;--sky:linear-gradient(155deg,#113246,#342160 68%,#061529)}
+#homeScenes{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:100%}
+#tab-home #homeScenes button{grid-column:span 2;padding:3px 0;min-width:0;min-height:36px;font-size:clamp(10px,3vw,14px)}
+#tab-home #homeScenes button:nth-child(n+4){grid-column:span 3}
+#tab-home .stageArt{height:min(44dvh,91vw,calc(100dvh - 390px),445px);min-height:165px}
+#tab-home .stageArt{--plate:url(/audio/mk/worlds.webp);--slot:0%;--span:300%}
+body[data-scene=city] #tab-home .stageArt{--slot:100%}
+body[data-scene=space] #tab-home .stageArt{--slot:50%}
+body[data-scene=knight] #tab-home .stageArt,body[data-scene=frozen] #tab-home .stageArt{--plate:url(/audio/mk/winter.webp);--span:200%}
+body[data-scene=frozen] #tab-home .stageArt{--slot:100%}
+body[data-scene] #tab-home .stageArt{background:linear-gradient(transparent 54%,#020412ee),var(--plate) var(--slot) 50% / var(--span) 100% no-repeat!important;isolation:isolate}
+#tab-home .stageArt:before,#tab-home .stageArt:after{display:none!important}
+#maskStage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.sceneLogo{position:absolute;bottom:7%;width:100%;text-align:center;color:white;font:900 clamp(22px,9vw,45px)/1 Georgia,serif;text-shadow:0 3px 4px black,0 0 12px var(--edge);letter-spacing:-1px}
+#sceneTitle{display:block;color:var(--edge);font:700 clamp(10px,3vw,16px)/1.6 Arial;letter-spacing:.32em;text-transform:uppercase}
+@media(max-height:630px){.sceneLogo{font-size:22px;bottom:4%}}
 </style></head>
 <body>
 <div id="starting" style="position:fixed;inset:0;z-index:2147483647;background:#071422;color:white;text-align:center;padding:30vh 12px 0"><h2>🎭 Men Kimman?</h2><p id="statusLine">Telegram bilan bog‘lanmoqda…</p><button onclick="location.reload()">Qayta urinish</button></div>
@@ -466,8 +484,8 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
   </div>
 
   <div class="toast" id="toast"></div><div class="card settings-panel" id="settingsPanel" hidden><div class="card-title" data-mk-text="5">Sozlamalar</div><label data-mk-text="6">O‘yin ovozlari<input type="checkbox" id="pref-sound" onchange="saveSettings()"></label><fieldset id="epicSettings"><legend>Atmosfera va musiqa</legend>
-<label>Fon<select id="scenePick"><option value="doom">Doomsday</option><option value="space">Interstellar</option><option value="city">Brand New Day</option></select></label>
-<label>Musiqa<select id="songPick"><option value="auto">Fonga mos</option><option value="doom">Doomsday</option><option value="space">Interstellar</option><option value="city">Loser</option><option value="all">Uchalasi ketma-ket</option></select></label>
+<label>Fon<select id="scenePick"><option value="doom">Doomsday</option><option value="space">Interstellar</option><option value="city">Brand New Day</option><option value="knight">The Dark Knight</option><option value="frozen">Frozen</option></select></label>
+<label>Musiqa<select id="songPick"><option value="auto">Fonga mos</option><option value="doom">Doomsday</option><option value="space">Interstellar</option><option value="city">Loser</option><option value="knight">The Dark Knight</option><option value="frozen">Let It Go</option><option value="all">Barchasi ketma-ket</option></select></label>
 <label>Fon musiqasi<input type="checkbox" id="pref-music" onchange="saveSettings()"></label>
 <label>Ovoz <output id="levelText" for="pref-scoreVolume"></output>
 <input id="pref-scoreVolume" type="range" min="0" max="100" oninput="saveSettings()" aria-label="Fon musiqasi balandligi"></label></fieldset><label data-mk-text="8">Xabar ovozlari<input type="checkbox" id="pref-chat" onchange="saveSettings()"></label><label data-mk-text="9">Navbat signali<input type="checkbox" id="pref-turn" onchange="saveSettings()"></label><label data-mk-text="10">G‘alaba musiqasi<input type="checkbox" id="pref-win" onchange="saveSettings()"></label><label data-mk-text="11">Taymer ovozi<input type="checkbox" id="pref-tick" onchange="saveSettings()"></label><label data-mk-text="12">Vibratsiya<input type="checkbox" id="pref-vibration" onchange="saveSettings()"></label><label data-mk-text="13">Animatsiyalar<input type="checkbox" id="pref-motion" onchange="saveSettings()"></label><label data-mk-text="14">Faqat navbat signali<input type="checkbox" id="pref-quiet" onchange="saveSettings()"></label><label>O‘yin tovushlari <input type="range" min="0" max="100" id="pref-volume" oninput="saveSettings()"></label><label>Mavzu <select id="pref-theme" onchange="saveSettings()"><option value="auto">Telegram</option><option value="light" data-mk-text="17">Kunduzgi</option><option value="dark" data-mk-text="18">Tungi</option></select></label><button onclick="unlockAudio().then(()=>playSound('win',true))">Ovozni sinash</button> <button class="secondary" onclick="resetSettings()" data-mk-text="20">Tiklash</button></div>
@@ -484,7 +502,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 <button class="gear" aria-label="Sozlamalar" onclick="toggleSettings()">⚙</button>
 <div id="advance"><span></span></div>
 <div id="homeScenes" role="group" aria-label="Fon tanlash"></div>
-<div class="stageArt" role="img" aria-label="Men Kimman? Doomsday"><span class="embers"></span><span class="bolt"></span></div>
+<div class="stageArt" role="img" aria-label="Men Kimman? Doomsday"><canvas id="maskStage" width="600" height="470"></canvas><div class="sceneLogo">MEN KIMMAN?<small id="sceneTitle"></small></div></div>
 
 <button class="launch" onclick="switchTab('room')"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path fill="#001608" d="M3 1L19 10L3 19Z"/></svg>　O‘yinni boshlash</button>
 <button class="join" onclick="switchTab('room');document.getElementById('joinRoomInput').focus()"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path stroke="white" stroke-width="2" fill="none" d="M1 1h6v6H1zM13 1h6v6h-6zM1 13h6v6H1zM12 12h3v3h4v4h-7z"/></svg>　Xonaga qo‘shilish</button>
@@ -1206,14 +1224,14 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
 const epic=document.getElementById('epicAudio');
 let epicNode,epicGain;
 const scenePick=document.getElementById('scenePick'),songPick=document.getElementById('songPick');
-const tracks=['doom','space','city'];
+const tracks=['doom','space','city','knight','frozen'];
 const homeScenes=document.getElementById('homeScenes');
 for(const option of scenePick.options){
  const button=document.createElement('button');
  button.type='button';
  button.value=option.value;
  button.textContent=option.text;
- const tint={doom:'#6df8aa',space:'#ffcc68',city:'#ff6679'}[option.value];
+ const tint={doom:'#6df8aa',space:'#ffcc68',city:'#ff6679',knight:'#8bc5ff',frozen:'#85faff'}[option.value];
  button.style.setProperty('--tint',tint);
  button.style.setProperty('--wash',tint+'29');
  button.onclick=()=>{
@@ -1226,10 +1244,12 @@ let trackIndex=0;
 function updateMedia(){
  const scene=scenePick.value, choice=songPick.value;
  document.body.dataset.scene=scene;
+ document.getElementById('sceneTitle').textContent=scenePick.selectedOptions[0].text;
  for(const button of homeScenes.children)button.setAttribute('aria-pressed',String(button.value===scene));
  document.querySelector('.stageArt').setAttribute('aria-label','Men Kimman? '+scenePick.selectedOptions[0].text);
  mkStore.setItem('mk-scene',scene);mkStore.setItem('mk-song',choice);
- const track=choice==='auto'?scene:choice==='all'?tracks[trackIndex]:choice;
+ const requested=choice==='auto'?scene:choice==='all'?tracks[trackIndex]:choice;
+ const track=tracks.includes(requested)?requested:'space';
  epic.loop=choice!=='all';
  if(epic.dataset.track!==track){
    stopMusic();epic.dataset.track=track;epic.src='/audio/mk/'+track+'.mp3';
@@ -1402,5 +1422,108 @@ async function mkLoadLanguage(){const rev=mkLanguageRevision;try{const r=await a
 
 document.getElementById('starting').remove();
 </script>
-</body>
+<script>
+// Project the two curved halves of the mask about a shared 3-D nose ridge.
+(function(){
+ const canvas=document.getElementById('maskStage'), c=canvas.getContext('2d');
+ if(!c)return;
+ const body=document.body,home=document.getElementById('tab-home'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ const palettes={
+   doom:['#72ffae','#115038','#040f0a'],space:['#ffd67a','#75552c','#100d1d'],
+   city:['#ffb6a3','#c41738','#270418'],knight:['#acdfff','#324963','#02060f'],frozen:['#e0ffff','#68d9ff','#243892']
+ };
+ const {sin,cos,PI}=Math;
+ function line(points,color,width,fill){
+   c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+   if(fill){c.closePath();c.fillStyle=fill;c.fill()}
+   if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke()}
+ }
+ function glow(x,y,r,col){
+   const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');
+   c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
+ }
+ function frame(time,eco){
+   const scene=body.dataset.scene||'doom',[edge,mid,deep]=palettes[scene];
+   const rain=scene==='knight'||scene==='city', ice=scene==='frozen', orbit=scene==='space';
+   c.clearRect(0,0,600,470);
+   const pulse=.5+.5*cos(time*1.5);
+   if(rain){
+     for(let i=0;i<18;i++){
+       const x=14+(i*163)%578,y=164+i*37%139;
+       c.globalAlpha=Math.max(.04,Math.min(.9,.45+sin(time*.9+i*46)));
+       glow(x,y,13,i%3?'#ffb646':'#83e4ff');c.fillStyle='#fff1ba';c.fillRect(x-1,y-2,3,5)
+     }
+     c.globalAlpha=1;
+     const x=270+sin(time*.48)*236;
+     line([[510,246],[x-39,0],[x+39,0],[518,246]],null,0,'#d1ecff25');
+   }else if(orbit){
+     for(let i=0;i<16;i++){let a=time*.34+i*2.4;glow(300+268*cos(a),187-110*cos(a)+42*sin(a),6,'#ffd078')}
+   }else if(!ice){
+     c.save();c.translate(77,215);c.rotate(time*.45);line([[0,9],[0,-87]],'#ffdb8c',2);c.restore()
+     glow(310,165,175,'#4eff8750');
+   }else glow(300+160*sin(time*.44),52,170,'#56ffd569');
+   for(let i=0;i<(eco?14:62);i++){
+     const x=(i*173+(rain?-27:13)*time+6000)%600,y=(i*71+time*(rain?330:ice?36:-15)*(1+i%4*.22)+47000)%470;
+     c.globalAlpha=.45+.37*sin(i+time*1.7);
+     if(rain)line([[x,y],[x-3,y+21]],'#d3ecff75',1);
+     else {c.fillStyle=edge;c.beginPath();c.arc(x,y,.7+i%4*.53,0,2*PI);c.fill()}
+   }
+   c.globalAlpha=1;
+   c.save();c.translate(300+(scene==='city'?21:7)*sin(time*.86),195+10*sin(time*1.37));
+   c.rotate((scene==='city'?.09:.035)*sin(time*.86));
+   const yaw=.26*sin(time*.93),pitch=.1*cos(time*.83);
+   function project(x,y){
+     const z=42-x*x*.0019-y*y*.002+24*Math.exp(-x*x/580);
+     const d=z*cos(yaw)-x*sin(yaw),scale=820/(860-d);
+     return [(x*cos(yaw)+z*sin(yaw))*scale,(y*cos(pitch)-d*sin(pitch))*scale]
+   }
+   const tip=ice?132:scene==='knight'?142:104;
+   const rim=[[0,-46],[54,-68],[102,-63],[151,-70],[194,-tip],[182,-32],[164,38],[141,85],[83,66],[37,57],[0,117]];
+   if(ice)rim.splice(2,1,[90,-108],[109,-65],[138,-120]);
+   if(scene==='knight')rim.splice(6,3,[159,1],[171,63],[123,47],[91,79]);
+   for(const side of [-1,1]){
+     const P=(x,y)=>project(x*side,y), contour=rim.map(p=>P(...p));
+     const gradient=c.createLinearGradient(0,-80,side*50,89);
+     [edge,mid,deep,mid,deep,edge].forEach((color,i)=>gradient.addColorStop([0,.17,.41,.55,.89,1][i],color));
+     line(contour.map(([x,y])=>[x,y+7]),'#080d19',4,deep);
+     line(contour,edge,2.2,gradient);
+     c.save();c.clip();
+     for(let i=0;i<rim.length-1;i++){
+       const alpha=.12+.11*cos(i*13+time*1.4+side);
+       line([P(30,-8),contour[i],contour[i+1]],edge+'47',1,'rgba(220,245,255,'+alpha+')')
+     }
+     for(let j=1;j<=4;j++){
+       const wave=rim.map(([x,y])=>P(85+(x-85)*j/5,y*j/5));
+       line(wave,scene==='city'?'#ffdfd8aa':edge+'54',1.4)
+     }
+     glow(side*(95+80*sin(time*1.25+side)),-54,56,edge+'aa');
+     c.restore();
+     const eye=[P(25,9),P(65,-26),P(150,-30),P(132,14),P(86,39),P(45,28)];
+     c.beginPath();c.moveTo(...eye[0]);c.bezierCurveTo(...eye[1],...eye[2],...eye[2]);c.bezierCurveTo(...eye[3],...eye[4],...eye[5]);c.closePath();
+     c.fillStyle='#030712';c.fill();c.strokeStyle=edge;c.lineWidth=3;c.stroke();
+     c.save();c.clip();c.globalAlpha=.12+.76*Math.pow(pulse,3);glow(...P(82,13),57,edge);c.restore();c.globalAlpha=1;
+   }
+   line([project(0,-60),project(18,-32),project(0,-3),project(-18,-32)],'#ffffff',1,edge);
+   c.restore();
+   c.save();c.translate(300,85+6*sin(time*1.6+1));c.rotate(.065*cos(time));
+   const metal=c.createLinearGradient(-60,0,60,0);
+   [mid,edge,'#fff',mid,edge].forEach((v,i)=>metal.addColorStop(i/4,v));
+   line([[-43,0],[-57,-43],[-27,-18],[0,-60],[27,-18],[57,-43],[43,0]],edge,2,metal);
+   line([[-43,6],[43,6]],edge,5);glow(0,-58,14,edge);c.restore()
+ }
+ let timer;
+ function draw(){
+   clearTimeout(timer);
+   if(document.hidden||!home.classList.contains('active')||body.classList.contains('live-chat'))return;
+   const still=reduce.matches||body.classList.contains('no-motion'),eco=body.classList.contains('mk-eco');
+   frame(still?0:performance.now()/1000,eco);
+   if(!still)timer=setTimeout(draw,eco?100:42)
+ }
+ const observer=new MutationObserver(draw);
+ observer.observe(body,{attributes:true,attributeFilter:['class','data-scene']});
+ observer.observe(home,{attributes:true,attributeFilter:['class']});
+ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('change',draw);draw()
+})();
+
+</script></body>
 </html>

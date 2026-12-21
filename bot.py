@@ -1008,6 +1008,29 @@ def get_role_hint(role_name: str, role_desc: str, pool_title: str) -> str:
     )
 
 
+# Uzbek given names are kept out of the existing random and famous-person pools.
+UZBEK_NAMES: list[tuple[str, str, str]] = [
+    (name, f"{kind} ismi. Oxirgi harfi «{name[-1]}».", "general")
+    for kind, names in (
+        ("O‘g‘il bola", (
+            "Abdulla Abdulaziz Abror Akbar Akmal Alisher Anvar Asadbek Asilbek Aziz "
+            "Bahodir Bekzod Bobur Botir Davron Diyor Dilshod Doniyor Doston Elyor "
+            "Farrux Firdavs Furqat Hasan Husan Ikrom Ilhom Islom Jasur Javohir "
+            "Kamol Laziz Miraziz Mirjalol Murod Nodir Odil Olim Otabek Oybek "
+            "Rustam Sanjar Sardor Shavkat Sherzod Shohruh Temur Ulug‘bek Umid Zafar"
+        )),
+        ("Qiz bola", (
+            "Adiba Asal Aziza Barno Bonu Dildora Dilnoza Dilrabo Dilshoda Feruza "
+            "Gavhar Gulbahor Gulnoza Gulrux Iroda Kamola Laylo Lola Madina Maftuna "
+            "Malika Marjona Mohira Munisa Nafisa Nigora Nilufar Nodira Nozima Oydin "
+            "Rayhona Sabina Saida Sevara Shahlo Shahnoza Shirin Sitora Sojida Surayyo "
+            "Umida Xadicha Yulduz Zarnigor Zarina Zebo Zilola Zulfiya Zuxra Oysara"
+        )),
+    )
+    for name in names.split()
+]
+
+
 MODE_POOLS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "random": ("🎲 Asosiy o‘yin (Random)", ROLES),
     "football": ("⚽ Futbol olami", FOOTBALL_ROLES),
@@ -1016,6 +1039,7 @@ MODE_POOLS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "actors": ("🌟 Aktyorlar", ACTOR_ROLES),
     "uzbek": ("🇺🇿 O‘zbekiston olami", UZBEK_ROLES),
     "famous": ("🌍 Mashhur shaxslar", FAMOUS_PEOPLE_ROLES),
+    "uznames": ("🔤 O‘zbek ismlari", UZBEK_NAMES),
     "inanimate": ("📦 Jonsiz narsalar", INANIMATE_ROLES),
 }
 
@@ -1027,6 +1051,7 @@ MODE_GOALS: dict[str, str] = {
     "actors": "Kino va serial aktyor/aktrisalari topiladi.",
     "uzbek": "O‘zbekistonlik mashhur shaxslar, ijodkorlar, sportchilar yoki qahramonlar topiladi.",
     "famous": "Jahon tarixi, ilm-fan, biznes, san’at va sport yulduzlari topiladi.",
+    "uznames": "Savollar orqali sizga berilgan o‘g‘il yoki qiz bola ismini toping.",
     "inanimate": "Turli buyum, texnika, transport, tabiat yoki yeguliklar topiladi.",
 }
 
@@ -1423,6 +1448,7 @@ def newgame_choice_kb() -> InlineKeyboardMarkup:
 def mode_select_kb(prefix: str = "select_mode") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data=f"{prefix}:random")],
+        [InlineKeyboardButton(text="🔤 O‘zbek ismlari", callback_data=f"{prefix}:uznames")],
         [
             InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data=f"{prefix}:uzbek"),
             InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data=f"{prefix}:famous"),
@@ -1445,6 +1471,7 @@ def mode_select_kb(prefix: str = "select_mode") -> InlineKeyboardMarkup:
 def reallife_pool_kb(prefix: str = "rl_pool") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎲 Asosiy o‘yin (Random)", callback_data=f"{prefix}:random")],
+        [InlineKeyboardButton(text="🔤 O‘zbek ismlari", callback_data=f"{prefix}:uznames")],
         [
             InlineKeyboardButton(text="🇺🇿 O‘zbekiston olami", callback_data=f"{prefix}:uzbek"),
             InlineKeyboardButton(text="🌍 Mashhur shaxslar", callback_data=f"{prefix}:famous"),
