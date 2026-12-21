@@ -1017,14 +1017,16 @@ UZBEK_NAMES: list[tuple[str, str, str]] = [
             "Bahodir Bekzod Bobur Botir Davron Diyor Dilshod Doniyor Doston Elyor "
             "Farrux Firdavs Furqat Hasan Husan Ikrom Ilhom Islom Jasur Javohir "
             "Kamol Laziz Miraziz Mirjalol Murod Nodir Odil Olim Otabek Oybek "
-            "Rustam Sanjar Sardor Shavkat Sherzod Shohruh Temur Ulug‘bek Umid Zafar"
+            "Rustam Sanjar Sardor Shavkat Sherzod Shohruh Temur Ulug‘bek Umid Zafar "
+            "O‘ktam Sherali Maqsud"
         )),
         ("Qiz bola", (
             "Adiba Asal Aziza Barno Bonu Dildora Dilnoza Dilrabo Dilshoda Feruza "
             "Gavhar Gulbahor Gulnoza Gulrux Iroda Kamola Laylo Lola Madina Maftuna "
             "Malika Marjona Mohira Munisa Nafisa Nigora Nilufar Nodira Nozima Oydin "
             "Rayhona Sabina Saida Sevara Shahlo Shahnoza Shirin Sitora Sojida Surayyo "
-            "Umida Xadicha Yulduz Zarnigor Zarina Zebo Zilola Zulfiya Zuxra Oysara"
+            "Umida Xadicha Yulduz Zarnigor Zarina Zebo Zilola Zulfiya Zuxra Oysara "
+            "Charos Fotima Laziza Ozoda"
         )),
     )
     for name in names.split()
