@@ -634,6 +634,32 @@ body.home-view #homePanorama:after{background:linear-gradient(#03081277,transpar
 }
 #homePanel #homeAvatar{color:var(--edge);font-size:19px}
 #lobbySetupCard #joinRoomInput{font-size:16px}
+/* Fit the composer into the visible Telegram WebView without document scrolling. */
+body.live-chat .container{position:fixed;inset:var(--chat-top,0px) 0 auto;width:100%;margin:0 auto;max-height:var(--mk-height);overflow:hidden}
+body.live-chat #gameChatCard input:is(#chatInput,#questionInput,#guessInput){
+ font-size:16px!important;line-height:20px;min-width:0;min-height:40px;height:40px;padding:9px 12px;box-sizing:border-box}
+body.live-chat #gameChatCard .row{flex-wrap:nowrap;align-items:center;gap:6px}
+body.live-chat #gameChatCard .row button{min-height:40px;max-width:48%;padding:7px 10px;font-size:14px}
+body.live-chat #gameChatCard #inlineActions{flex-shrink:0;overscroll-behavior:contain}
+body.live-chat #gameChatCard #inlineActions #voteSubject{max-height:min(110px,calc(var(--mk-height)*.18));overflow:auto;white-space:pre-wrap}
+body.live-chat #voteButtons [aria-pressed=true]{outline:2px solid white;outline-offset:-3px}
+body.live-chat #chatHistory .chat-msg{min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere}
+body.live-chat #gameChatCard input[data-busy]{opacity:.72}
+body.live-chat.keyboard-open #gameChatCard #inlineActions{max-height:48%}
+body.live-chat.keyboard-open #gameChatCard #voteCard{padding:5px 8px;margin:0}
+body.live-chat.keyboard-open #voteTitle{display:none}
+body.live-chat.keyboard-open #gameChatCard #voteSubject{font-size:13px;margin:0 0 4px!important;max-height:calc(var(--mk-height)*.11)}
+body.live-chat.keyboard-open #activeRoomArea #roomHeader{padding:2px 6px}
+body.live-chat.keyboard-open #gameChatCard #inlineActions #turnActionCard{padding:3px 6px}
+body.live-chat.keyboard-open #gameChatCard #modes button{min-height:30px;padding:4px;font-size:13px}
+body.live-chat.keyboard-open #chatHistory{gap:6px;padding:3px}
+body.live-chat.keyboard-open #chatBox{padding:4px}
+body.live-chat.keyboard-open #gameChatCard>.row{padding:4px 6px}
+body.live-chat.keyboard-open #clock{margin:0}
+#jumpChat{position:absolute;bottom:8px;right:12px;z-index:4;width:auto;min-height:32px;border-radius:20px;padding:6px 13px;background:#0c304c;color:white;border:1px solid var(--edge)}
+#jumpChat[hidden]{display:none}
+#gameChatCard .historyWrap{display:flex;position:relative;min-height:0;flex:1;flex-direction:column}
+body:not(.live-chat) #gameChatCard .historyWrap{display:block}
 </style></head>
 <body class="home-view">
 <div id="homePanorama" aria-hidden="true"></div>
@@ -729,11 +755,11 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         <div class="card" id="turnActionCard" style="display:none;">
           <div id="modes"><button onclick="composeMode('chat')">Xabar</button><button onclick="composeMode('question')">Savol</button><button onclick="composeMode('guess')">Topdim</button></div><button id="guessMode" onclick="changeComposer(!this.parentElement.classList.contains('guessing'),true)">◎　Rolimni topdim</button><div class="card-title" id="turnPrompt">🎤 Sizning navbatingiz!</div><div class="muted" data-mk-text="47">Shu yerga savolingizni yuboring.</div>
           <div class="row" style="margin-bottom:8px;">
-            <input id="questionInput" onkeydown="if(event.key==='Enter')submitQuestion()" data-mk-placeholder="33" placeholder="Savolingizni yozing…" style="flex:1;" />
+            <input id="questionInput" maxlength="300" enterkeyhint="send" onkeydown="if(event.key==='Enter'&&!event.isComposing&&!event.repeat)submitQuestion()" data-mk-placeholder="33" placeholder="Savolingizni yozing…" style="flex:1;" />
             <button onclick="submitQuestion()" data-mk-text="31">Savol</button>
           </div>
           <div class="row">
-            <input id="guessInput" onkeydown="if(event.key==='Enter')submitGuess()" data-mk-placeholder="34" placeholder="Rolingizni taxmin qiling…" style="flex:1;" />
+            <input id="guessInput" maxlength="200" enterkeyhint="send" onkeydown="if(event.key==='Enter'&&!event.isComposing&&!event.repeat)submitGuess()" data-mk-placeholder="34" placeholder="Rolingizni taxmin qiling…" style="flex:1;" />
             <button class="gold" onclick="submitGuess()" data-mk-text="46">💡 Topdim</button>
           </div>
         </div>
@@ -752,9 +778,9 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         <div id="clock"><strong></strong><time></time><i></i></div>
         <div class="card" id="gameChatCard"><canvas id="chatWeather" width="400" height="520" aria-hidden="true"></canvas>
           <div class="card-title" data-mk-text="38">💬 Xona chati</div>
-          <div class="chat-box" id="chatBox"><div id="chatHistory"></div></div><div id="inlineActions"></div>
+          <div class="historyWrap"><div class="chat-box" id="chatBox"><div id="chatHistory" role="log" aria-live="polite"></div></div><button hidden id="jumpChat" type="button">↓ Yangi xabar</button></div><div id="inlineActions"></div>
           <div class="row">
-            <input id="chatInput" data-mk-placeholder="35" placeholder="Xabar yozing…" style="flex:1;" onkeydown="if(event.key==='Enter') sendChat()" />
+            <input id="chatInput" maxlength="400" enterkeyhint="send" data-mk-placeholder="35" placeholder="Xabar yozing…" style="flex:1;" onkeydown="if(event.key==='Enter'&&!event.isComposing&&!event.repeat) sendChat()" />
             <button onclick="sendChat()" data-mk-text="32">Yuborish</button>
           </div>
         </div>
@@ -847,24 +873,22 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       document.getElementById("returnGame").hidden = name === "room" || !latestState?.room || !["lobby","playing"].includes(latestState.room.status); haptic(); playSound("nav");
     }
 
-    async function apiGet(path) {
-      const res = await fetch(path, {
-        headers: { "X-Telegram-Init-Data": initData }
-      });
-      return res.json();
+    async function requestJSON(path, payload){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),path.startsWith('/api/room/')||path.startsWith('/api/state?')?12000:45000);
+      try{
+        const headers={'X-Telegram-Init-Data':initData};
+        const options={headers,cache:'no-store',signal:controller.signal};
+        if(payload){
+          headers['Content-Type']='application/json';
+          options.method='POST';options.body=JSON.stringify({...payload,initData});
+        }
+        const res=await fetch(path,options);
+        return await res.json();
+      }finally{clearTimeout(timeout)}
     }
-
-    async function apiPost(path, payload = {}) {
-      const res = await fetch(path, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Telegram-Init-Data": initData
-        },
-        body: JSON.stringify({ ...payload, initData })
-      });
-      return res.json();
-    }
+    function apiGet(path){return requestJSON(path)}
+    function apiPost(path,payload={}){return requestJSON(path,payload)}
 
     async function autoJoinRoomIfNeeded(data) {
       const targetRoom = (currentRoomId || initialRoomParam || "").trim().toUpperCase();
@@ -910,12 +934,68 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       return false;
     }
 
+    // Keep at most one pending update request for the active room.
+    let feed=null, retryTimer=0, failures=0, stateSeq=0;
+    function acceptRoom(room){
+      if(!room||!latestState||room.room_id!==currentRoomId)return;
+      const previous=latestState.room;
+      if(previous?.room_id===room.room_id && room.revision!=null && room.revision<=previous.revision)return;
+      latestState.room=room;
+      renderRoom(room,latestState.user);
+      if(room.status!=='playing')safeRefresh();
+    }
+    function stopFeed(){
+      clearTimeout(retryTimer);retryTimer=0;
+      if(feed){feed.abort();feed=null}
+    }
+    function watchRoom(){
+      const r=latestState?.room;
+      if(document.hidden||navigator.onLine===false||!r||r.status!=='playing'||r.room_id!==currentRoomId||r.revision==null){
+        stopFeed();return;
+      }
+      if(feed?.rid===r.room_id||retryTimer)return;
+      stopFeed();
+      const controller=new AbortController();
+      controller.rid=r.room_id;
+      feed=controller;
+      const timeout=setTimeout(()=>controller.abort(),17000);
+      const query=new URLSearchParams({room:r.room_id,since:r.revision});
+      fetch('/api/room/updates?'+query,{signal:controller.signal,cache:'no-store',headers:{'X-Telegram-Init-Data':initData}})
+        .then(response=>response.json())
+        .then(data=>{
+          if(feed!==controller)return;
+          if(!data.ok)throw Error('Room unavailable');
+          failures=0;
+          connectionBanner.hidden=true;
+          acceptRoom(data.room);
+        }).catch(()=>{
+          if(feed!==controller)return;
+          failures++;
+          if(failures>1)connectionBanner.hidden=false;
+          safeRefresh();
+        }).finally(()=>{
+          clearTimeout(timeout);
+          if(feed!==controller)return;
+          feed=null;
+          retryTimer=setTimeout(()=>{retryTimer=0;watchRoom()},failures?Math.min(8000,600*2**failures):30);
+        });
+    }
+    function resumeUpdates(){
+      stopFeed();failures=0;
+      if(!document.hidden&&navigator.onLine!==false){watchRoom();safeRefresh()}
+    }
+    window.addEventListener('pageshow',resumeUpdates);
+    window.addEventListener('pagehide',stopFeed);
+
+
     async function refreshState() {
+      const seq=++stateSeq,requestedRoom=currentRoomId;
       const qs = new URLSearchParams();
       if (currentRoomId) qs.set("room", currentRoomId);
       if (groupId) qs.set("group_id", groupId);
       const data = await apiGet("/api/state?" + qs.toString());
-      if (!data.ok) return;
+      if(seq!==stateSeq||requestedRoom!==currentRoomId)return;
+      if(!data.ok){connectionBanner.hidden=false;return false}
 
       const joinedNow = await autoJoinRoomIfNeeded(data);
       if (joinedNow) {
@@ -923,13 +1003,16 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         if (currentRoomId) qs2.set("room", currentRoomId);
         if (groupId) qs2.set("group_id", groupId);
         const updated = await apiGet("/api/state?" + qs2.toString());
-        if (updated.ok) {
+        if (updated.ok && seq===stateSeq && updated.room?.room_id===currentRoomId) {
           latestState = updated;
           renderAll(updated);
           return;
         }
       }
 
+      if(seq!==stateSeq||requestedRoom!==currentRoomId)return;
+      const recent=latestState?.room;
+      if(recent && data.room?.room_id===recent.room_id && data.room.revision<recent.revision)data.room=recent;
       latestState = data;
       renderAll(data);
     }
@@ -991,6 +1074,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       document.querySelectorAll(".mode-choice").forEach(b=>{b.classList.toggle("selected",b.dataset.mode===modeSel.value);b.setAttribute("aria-pressed",String(b.dataset.mode===modeSel.value));});
       if(data.room && !currentRoomId && data.room.players.some(p=>p.is_self)) currentRoomId=data.room.room_id;
       renderRoom(data.room, u);
+      watchRoom();
       renderUpgrade(u);
       document.getElementById("returnGame").hidden = document.getElementById("tab-room").classList.contains("active") || !data.room || !["lobby","playing"].includes(data.room.status);
       renderShop(data.shop, u);
@@ -1004,12 +1088,12 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       card.classList.toggle('writing',mode==='chat');
       document.getElementById('gameChatCard').classList.toggle('actionOnly',mode!=='chat'&&card.style.display==='block');
       document.querySelectorAll('#modes button').forEach((b,i)=>b.setAttribute('aria-pressed',String(['chat','question','guess'][i]===mode)));
-      if(focus)document.getElementById(mode+'Input').focus();
+      if(focus)document.getElementById(mode+'Input').focus({preventScroll:true});
     }
     function changeComposer(guess,focus){composeMode(guess?'guess':'question',focus);
       document.getElementById('turnActionCard').classList.toggle('guessing',guess);
       document.getElementById('guessMode').textContent=guess?'← Savolga qaytish':'◎　Rolimni topdim';
-      if(focus)document.getElementById(guess?'guessInput':'questionInput').focus();
+
     }
     let deadline=0, duration=1;
     function drawClock(){
@@ -1028,6 +1112,16 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       drawClock();
     }
     function renderRoom(room, user) {
+      const previousBox=document.getElementById('chatBox');
+      const newRoom=previousBox.dataset.room!==room?.room_id;
+      const follow=newRoom||previousBox.scrollHeight-previousBox.clientHeight-previousBox.scrollTop<64;
+      previousBox.dataset.room=room?.room_id||'';
+      if(!room||room.status!=='playing')stopFeed();
+      if(newRoom){
+        document.getElementById('chatHistory').replaceChildren();
+        delete previousBox.dataset.key;
+        document.getElementById('chatInput').pending=null;
+      }
       document.body.dataset.roomTheme = ["space","royal","library","neon","ice","detective"].includes(room?.theme) ? room.theme : "default";
       const lobbyCard = document.getElementById("lobbySetupCard");
       const activeArea = document.getElementById("activeRoomArea");
@@ -1144,6 +1238,15 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         voteCard.style.display = "none";
       }
 
+      if(room.status==='playing'&&room.phase.startsWith('voting')){
+        const selfPlayer=room.players.find(p=>p.is_self);
+        const values=room.phase==='voting_question'?['yes','no']:['win','lose'];
+        document.querySelectorAll('#voteButtons button').forEach((btn,i)=>{
+          btn.disabled=!!(room.is_my_turn||selfPlayer?.guessed||selfPlayer?.eliminated);
+          btn.setAttribute('aria-pressed',String(room.votes.my_vote===values[i]));
+        });
+        if(room.is_my_turn)document.getElementById('voteTitle').textContent='Javoblar kutilmoqda…';
+      }
       const roster = document.getElementById("playersList"); const rosterScroll = roster.scrollLeft;
       roster.innerHTML = room.players.map((p,index) => {
         const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "🎤 Navbati" : "";
@@ -1163,27 +1266,65 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       document.getElementById("turnPrompt").textContent=(turnPlayer?.name||"O‘yinchi")+", navbat sizda! ⚡ "+room.rem_sec+"s";
       syncClock(room,turnPlayer);
       const turnKey=room.room_id+":"+room.turn_seq;
-      if(actions.dataset.turn!==turnKey){actions.dataset.turn=turnKey;changeComposer(false,false);document.getElementById("questionInput").value="";document.getElementById("guessInput").value="";requestAnimationFrame(()=>chatBox.scrollTop=chatBox.scrollHeight);}
+      if(actions.dataset.turn!==turnKey){actions.dataset.turn=turnKey;
+        if(!newRoom && document.activeElement?.id==='chatInput')composeMode('chat',false);
+        else changeComposer(false,false);
+        for(const id of ['questionInput','guessInput'])document.getElementById(id).value='';
+        if(newRoom)document.getElementById('chatInput').value='';
+      }
 
       document.getElementById('gameChatCard').classList.toggle('actionOnly',turnCard.style.display==='block'&&!turnCard.classList.contains('writing'));
       const reactionChoices = ["👍", "❤️", "😂", "🔥", "😮", "👏", "😢", "🎉"];
-      const nearBottom = chatBox.scrollHeight-chatBox.scrollTop-chatBox.clientHeight < 80;
+      const draft=document.getElementById('chatInput');
+      const pending=draft.pending;
+      if(pending?.rid===room.room_id&&(room.chat||[]).some(m=>m.uid===user.id&&m.client_id===pending.id)){
+        if(draft.value.trim()===pending.text)draft.value='';
+        draft.pending=null;
+      }
+      const jump=document.getElementById('jumpChat');
+      const bottom=()=>{chatBox.scrollTop=chatBox.scrollHeight;jump.hidden=true};
+      jump.onclick=bottom;
+      chatBox.onscroll=()=>{if(chatBox.scrollHeight-chatBox.scrollTop-chatBox.clientHeight<35)jump.hidden=true};
+      const last=(room.chat||[]).slice(-1)[0];
+      const incoming=last&&chatBox.dataset.last!==String(last.id);
+      chatBox.dataset.last=last?String(last.id):'';
+      if(follow)bottom();
       const oldScroll = chatBox.scrollTop;
       const chatKey=JSON.stringify([room.room_id,room.chat||[]]); if(chatBox.dataset.key===chatKey)return; chatBox.dataset.key=chatKey;
-      history.innerHTML = (room.chat || []).map(m => {
+      const visible=Array.from(history.children).find(node=>node.getBoundingClientRect().bottom>chatBox.getBoundingClientRect().top);
+      const anchor=visible?.getBoundingClientRect().top;
+      const prior=new Map(Array.from(history.children).map(node=>[node.dataset.mid,node]));
+      let cursor=history.firstElementChild;
+      for(const m of room.chat||[]){
+        const id=String(m.id),key=JSON.stringify(m);
+        let node=prior.get(id);
+        if(!node||newRoom){
+          node=document.createElement('div');
+          node.dataset.mid=id;
+        }
+        if(node!==cursor)history.insertBefore(node,cursor);
+        cursor=node.nextElementSibling;
+        if(node._key===key)continue;
+        node._key=key;
         const counts = m.reaction_counts || {};
         const reactions = reactionChoices.map(emoji => {
           const count = counts[emoji] || 0;
           const active = m.my_reaction === emoji ? " active" : "";
           return `<button class="reaction-btn${active}${count?" counted":""}" onclick="reactToMessage(${Number(m.id)}, '${emoji}')">${emoji}${count ? ` ${count}` : ""}</button>`;
         }).join("");
-        return `<div class="chat-msg ${Object.values(counts).some(Boolean)?"has-reactions":""} ${m.kind === "system" ? "system" : m.uid === user.id ? "mine" : ""}">
+        node.className=`chat-msg ${Object.values(counts).some(Boolean)?"has-reactions":""} ${m.kind === "system" ? "system" : m.uid === user.id ? "mine" : ""} ${node.classList.contains("open-reactions")?"open-reactions":""}`;
+        node.innerHTML=`
           <span class="chat-meta">${escapeHtml(m.kind === "system" ? "🎭 Men Kimman? BOT" : m.name)} · ${new Date(m.ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>${escapeHtml(m.text)}
-          <div class="reaction-row">${reactions}</div>
-        </div>`;
-      }).join("");
-      chatBox.scrollTop = nearBottom ? chatBox.scrollHeight : oldScroll;
-      chatBox.querySelectorAll(".chat-msg").forEach(el=>el.addEventListener("click",e=>{if(!e.target.closest("button"))el.classList.toggle("open-reactions");}));
+          <div class="reaction-row">${reactions}</div>`;
+        node.onclick=e=>{if(!e.target.closest('button'))node.classList.toggle('open-reactions')};
+      }
+      while(cursor){const next=cursor.nextElementSibling;cursor.remove();cursor=next}
+      if(follow||(incoming&&last.uid===user.id))bottom();
+      else{
+        if(visible?.isConnected)chatBox.scrollTop=oldScroll+visible.getBoundingClientRect().top-anchor;
+        else chatBox.scrollTop=0;
+        if(incoming)jump.hidden=false;
+      }
     }
 
     function renderShop(shop, user) {
@@ -1293,9 +1434,12 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     }
 
     async function roomAction(action, extra = {}) {
-      const res = await apiPost("/api/room/action", { room_id: currentRoomId, action, ...extra });
+      let res;
+      try{res=await apiPost("/api/room/action",{room_id:currentRoomId,action,...extra})}
+      catch(e){showToast("Aloqa uzildi. Xona tekshirilmoqda…");resumeUpdates();return false}
       if (!res.ok) {showToast(res.error || "Amal bajarilmadi");return false;}
-      refreshState();return true;
+      if(res.room)acceptRoom(res.room);else safeRefresh();
+      return true;
     }
 
     async function submitQuestion() {
@@ -1313,32 +1457,47 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     }
 
     async function castVote(vote) {
-      await roomAction("vote", { vote });
+      if(castVote.busy)return;
+      castVote.busy=true;
+      try{await roomAction("vote",{vote,turn_seq:latestState?.room?.turn_seq})}
+      finally{castVote.busy=false}
     }
 
     async function reactToMessage(messageId, emoji) {
-      const res = await apiPost("/api/room/chat/react", {
+      let res;
+      try{res = await apiPost("/api/room/chat/react", {
         room_id: currentRoomId,
         message_id: messageId,
         emoji
-      });
+      })}catch(e){showToast('Reaksiya yuborilmadi');resumeUpdates();return}
       if (!res.ok) return showToast(res.error || "Reaksiya yuborilmadi");
       playSound("reaction"); haptic();
-      if (res.room && latestState) {
-        latestState.room = res.room;
-        renderRoom(res.room, latestState.user);
-      }
+      acceptRoom(res.room);
     }
 
     async function sendChat() {
-      const inp = document.getElementById("chatInput");
-      const text = inp.value.trim();
-      if (!text) return;
-      inp.value = "";
-      const res = await apiPost("/api/room/chat", { room_id: currentRoomId, text });
-      if (!res.ok) return showToast(res.error || "Xabar yuborilmadi");
-      playSound("send");
-      refreshState();
+      const inp=document.getElementById("chatInput");
+      const text=inp.value.trim(), rid=currentRoomId;
+      if(!text||!rid||inp.dataset.busy)return;
+      if(inp.pending?.text!==text||inp.pending?.rid!==rid){
+        inp.pending={text,rid,id:crypto.randomUUID?.()||Date.now()+'-'+Math.random()};
+      }
+      const request=inp.pending;
+      inp.dataset.busy="1";
+      try{
+        const res=await apiPost('/api/room/chat',{room_id:rid,text,client_id:request.id});
+        if(!res.ok)return showToast(res.error||'Xabar yuborilmadi');
+        if(currentRoomId!==rid)return;
+        if(inp.pending===request){
+          if(inp.value.trim()===text)inp.value='';
+          inp.pending=null;
+        }
+        acceptRoom(res.room);
+        playSound('send');
+      }catch(e){
+        if(inp.pending===request)showToast('Xabar tasdiqlanmadi. Qayta yuborishingiz mumkin.');
+        resumeUpdates();
+      }finally{delete inp.dataset.busy}
     }
 
     function leaveRoomView() {
@@ -1471,8 +1630,35 @@ function musicAllowed(){return !document.hidden&&!settings.quiet&&settings.music
 
 function toggleRoles(){const open=document.body.classList.toggle('roles-open');document.getElementById('myRoleCard').classList.toggle('expanded',open);document.getElementById('rolesToggle').setAttribute('aria-expanded',String(open));document.body.classList.remove('room-menu-open');}
 function toggleRoomMenu(){const open=document.body.classList.toggle('room-menu-open');document.getElementById('menuToggle').setAttribute('aria-expanded',String(open));}
-let fullHeight=0;let viewportFrame=0;
-function syncViewport(){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{const vv=window.visualViewport;const h=Math.min(window.innerHeight,tg?.viewportHeight||Infinity,vv?.height||Infinity);const el=document.activeElement;const editing=el?.matches('input:not([type=checkbox]):not([type=range]),textarea');if(!editing)fullHeight=h;const keyboard=!!editing&&(fullHeight-h>90||window.innerHeight-h>90);document.documentElement.style.setProperty('--mk-height',Math.round(h)+'px');document.body.classList.toggle('keyboard-open',keyboard);document.body.classList.toggle('question-focus',keyboard&&['questionInput','guessInput'].includes(el.id));if(keyboard){document.body.classList.remove('roles-open','room-menu-open');if(el.id!=='chatInput')el.scrollIntoView({block:'nearest',inline:'nearest'});}});}
+// Preserve the last message when the keyboard shrinks the scroll area.
+let fullHeight=0,viewportFrame=0,viewportWidth=0;
+document.getElementById('gameChatCard').addEventListener('pointerdown',e=>{
+  if(e.target.closest('button')&&document.activeElement?.matches('#chatInput,#guessInput,#questionInput')){
+    e.preventDefault();
+  }
+});
+function syncViewport(){
+ cancelAnimationFrame(viewportFrame);
+ viewportFrame=requestAnimationFrame(()=>{
+   const box=document.getElementById('chatBox');
+   const pinned=box.scrollHeight-box.scrollTop-box.clientHeight<65;
+   const vv=window.visualViewport;
+   const h=Math.round(Math.min(window.innerHeight,tg?.viewportHeight||Infinity,vv?.height||Infinity));
+   if(h<1)return;
+   const editing=['questionInput','guessInput','chatInput'].includes(document.activeElement?.id);
+   if(Math.abs(viewportWidth-innerWidth)>55){viewportWidth=innerWidth;fullHeight=0}
+   if(!editing||!fullHeight)fullHeight=Math.max(h,editing?tg?.viewportStableHeight||0:0);
+   const keyboard=editing&&(Math.max(fullHeight,innerHeight,tg?.viewportStableHeight||0)-h>75||h<460);
+   const root=document.documentElement.style;
+   root.setProperty('--mk-height',h+'px');
+   root.setProperty('--chat-top',Math.max(0,Math.round(vv?.offsetTop||0))+'px');
+   document.body.classList.toggle('keyboard-open',keyboard);
+   document.body.classList.toggle('question-focus',keyboard&&document.activeElement.id!=='chatInput');
+   if(keyboard)document.body.classList.remove('roles-open','room-menu-open');
+   if(pinned&&document.body.classList.contains('live-chat'))box.scrollTop=box.scrollHeight;
+ });
+}
+window.visualViewport?.addEventListener('scroll',syncViewport);
 window.visualViewport?.addEventListener('resize',syncViewport);window.addEventListener('resize',syncViewport);tg?.onEvent('viewportChanged',syncViewport);document.addEventListener('focusin',syncViewport);document.addEventListener('focusout',()=>setTimeout(syncViewport,150));syncViewport();
 
     applySettings();requestScore();
@@ -1488,8 +1674,8 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     async function showOwner(){try{const d=await apiGet('/api/control');if(!d.ok){document.getElementById('ownerControl')?.remove();document.getElementById('roleEditor')?.remove();return;}const old=document.getElementById('ownerControl');if(old)old.remove();const panel=document.createElement('div');panel.id='ownerControl';panel.className='card';document.getElementById('tab-home').append(panel);let target=panel;const section=(name)=>{const el=document.createElement('details');const h=document.createElement('summary');h.textContent=name;el.append(h);panel.append(el);target=el;return el};const line=t=>{const p=document.createElement('p');p.textContent=t;target.append(p)};const act=async payload=>{const r=await apiPost('/api/control',payload);if(!r.ok)return showToast(r.error||'Xatolik');await showOwner()};line('🔐 Egasi boshqaruv markazi');line('Foydalanuvchilar: '+d.users+' · Guruhlar: '+d.groups+' · Xonalar: '+d.rooms);section('💎 Iqtisodiyot');line('Iqtisod: '+JSON.stringify(d.economy));premiumButton(target,d.freeze?'Xarid va bonuslarni ochish':'Xarid va bonuslarni muzlatish',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'freeze',value:!d.freeze})});line('Kutilayotgan mukofotlar: '+(d.pending_rewards?.diamonds||0)+' 💎');premiumButton(target,d.reward_freeze?'O‘yin mukofotlarini ochish':'O‘yin mukofotlarini muzlatish',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'reward_freeze',value:!d.reward_freeze})});if(!d.reward_freeze&&d.pending_rewards?.count)premiumButton(target,'Kutilayotgan olmoslarni berish',()=>{if(confirm('Barcha saqlangan mukofotlar berilsinmi?'))act({action:'release_rewards'})});section('🎮 Faol xonalar');for(const r of (d.active_rooms||[])){line('Xona '+r.id+' · '+r.status);premiumButton(target,'Xonani yopish',()=>{if(confirm('Xonani yopasizmi?'))act({action:'close_room',room_id:r.id})})}section('📊 Hisobotlar');const reportTarget=target;premiumButton(target,'Olmos hisoboti',async()=>{try{const r=await apiGet('/api/economy');if(!r.ok)return;const section=document.createElement('div');section.className='card';section.textContent='Hisob boshlangan: '+(r.since||'Hali yo‘q');for(const [k,v] of Object.entries(r.periods)){const p=document.createElement('p');p.textContent=({daily:'Kunlik',weekly:'Haftalik',monthly:'Oylik'}[k])+': +'+v.issued+' / −'+v.spent+' 💎 · katta o‘zgarishlar: '+v.large_changes;section.append(p);for(const [reason,a] of Object.entries(v.reasons)){const q=document.createElement('p');q.textContent=reason+': +'+a.issued+' / −'+a.spent;section.append(q)}}const h=document.createElement('h3');h.textContent='Oxirgi olmos operatsiyalari';section.append(h);for(const t of (r.transactions||[])){const p=document.createElement('p');p.textContent=(t.flagged?'⚠️ ':'')+t.at+' · ID '+t.uid+' · '+t.before+' → '+t.after+' · '+t.reason;section.append(p)}reportTarget.querySelector('.card')?.remove();reportTarget.append(section)}catch(e){showToast('Ulanish xatosi')}});section('🛡 Xavfsizlik');premiumButton(target,d.maintenance?'Tanaffusni tugatish':'Texnik tanaffus',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'maintenance',value:!d.maintenance})});section('📢 E’lonlar');premiumButton(target,'E’lon yaratish',()=>{const text=prompt('E’lon matni');if(text)act({action:'announcement',text})});section('💬 Fikrlar');for(const e of d.feedback){line(e.text+(e.reply?' — Javob: '+e.reply:''));premiumButton(target,'Javob berish',()=>{const text=prompt('Javob');if(text)act({action:'reply',index:e.index,text})})}section('📅 Tadbirlar');for(const e of d.events){line(e.title+' · '+new Date(e.start*1000).toLocaleString());if(e.end*1000>Date.now())premiumButton(target,'Tadbirni yopish',()=>{if(confirm('Tadbir yopilsinmi?'))act({action:'event_close',id:e.id})});}premiumButton(target,'Tadbir yaratish',()=>{const title=prompt('Tadbir nomi');if(!title)return;const start=prompt('Boshlanish (YYYY-MM-DDTHH:mm, mahalliy vaqt)');if(!start)return;const end=prompt('Tugash (YYYY-MM-DDTHH:mm, mahalliy vaqt)');if(!end)return;const a=Date.parse(start),b=Date.parse(end);if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return showToast('Vaqt xato');const description=prompt('Tadbir tavsifi (500 belgigacha)','');if(description===null)return;const souvenir=confirm('Tadbirda o‘yin yakunlaganlarga esdalik berilsinmi?');const raw=prompt('Bir martalik olmos mukofoti (0–100)','0');if(raw===null)return;const diamonds=Number(raw);if(!Number.isInteger(diamonds)||diamonds<0||diamonds>100)return showToast('Mukofot xato');const theme=prompt('Dizayn: Galaxy, Royal, Ice, Fire, Emerald, Midnight (bo‘sh = odatiy)','');if(theme===null)return;const music=prompt('Musiqa: '+Object.keys(soundPacks).join(', ')+' (bo‘sh = odatiy)','');if(music===null)return;act({action:'event',title,start:Math.floor(a/1000),end:Math.floor(b/1000),description,souvenir,diamonds,theme,music})});section('🗳 So‘rovnomalar');for(const p of (d.polls||[])){line(p.title+' · '+p.options.map((o,i)=>o+': '+p.counts[i]).join(' / '));if(p.ends*1000>Date.now())premiumButton(target,'Ovoz berishni yakunlash',()=>{if(confirm('Yakunlansinmi?'))act({action:'poll_close',id:p.id})});}premiumButton(target,'So‘rovnoma yaratish',()=>{const title=prompt('Savol');if(!title)return;const raw=prompt('Variantlar (| bilan ajrating)');if(!raw)return;const h=prompt('Davomiyligi (soat, 1–720)','24');if(h===null)return;const hours=Number(h);if(!Number.isInteger(hours)||hours<1||hours>720)return showToast('Vaqt xato');act({action:'poll_create',title,options:raw.split('|'),hours})});section('⚙️ Funksiyalar');for(const [key,label] of Object.entries({polls:'Ovoz berish',daily_tasks:'Kunlik vazifalar'})){const enabled=d.flags?.[key]!==false;premiumButton(target,label+': '+(enabled?'yoqilgan':'o‘chirilgan'),()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'flag',flag:key,value:!enabled})})}section('📋 Amallar tarixi');for(const a of d.audit)line(a.action+' · '+new Date(a.ts*1000).toLocaleString());panel.scrollIntoView({block:'start'});}catch(e){showToast('Ulanish xatosi')}}
     async function sendFeedback(){const text=prompt('Taklif yoki xatolik');if(text){const p=await apiPost('/api/feedback',{text});showToast(p.ok?'Yuborildi':p.error||'Xatolik');}}
     const connectionBanner=document.createElement('div');connectionBanner.textContent='Internet bilan aloqa uzildi. Qayta ulanmoqda…';connectionBanner.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#7c4821;color:white;padding:8px;text-align:center';connectionBanner.hidden=true;document.body.append(connectionBanner);
-    let polling=false;async function safeRefresh(){if(polling)return;polling=true;try{await refreshState();connectionBanner.hidden=true;}catch(e){connectionBanner.hidden=false;}finally{polling=false;}}
-    window.addEventListener('online',safeRefresh);window.addEventListener('offline',()=>connectionBanner.hidden=false);
+    let polling=false;async function safeRefresh(){if(polling)return;polling=true;try{if(await refreshState()!==false)connectionBanner.hidden=true;}catch(e){connectionBanner.hidden=false;}finally{polling=false;}}
+    window.addEventListener('online',resumeUpdates);window.addEventListener('offline',()=>{stopFeed();connectionBanner.hidden=false});
 
     const premiumPanel=document.createElement('div');premiumPanel.className='card';document.getElementById('tab-home').append(premiumPanel);
     const premiumBody=document.createElement('div');
@@ -1549,11 +1735,11 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     const perfMedia=matchMedia('(prefers-reduced-motion: reduce)');
     function applyPerformance(){const mode=perfSelect.value;const eco=mode==='eco'||(mode==='auto'&&(perfMedia.matches||/Redmi Note 11/i.test(navigator.userAgent)||(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4));document.body.classList.toggle('mk-eco',eco);document.body.dataset.performance=mode;mkStore.setItem('mk-performance',mode)}
     perfSelect.value=mkStore.getItem('mk-performance')||'auto';if(!perfSelect.value)perfSelect.value='auto';perfSelect.onchange=applyPerformance;perfMedia.addEventListener?.('change',applyPerformance);applyPerformance();
-    // Keep active gameplay polling unchanged; reduce background traffic.
-    function pollDelay(){return document.hidden ? 15000 : (currentRoomId ? 2500 : 5000);}
+    // Retain a periodic full refresh for accounts and disconnected clients.
+    function pollDelay(){return document.hidden ? 15000 : (feed&&!failures ? 10000 : currentRoomId ? 1800 : 5000);}
     let refreshTimer;
     function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{await safeRefresh();scheduleRefresh();},pollDelay());}
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)safeRefresh();scheduleRefresh();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeed();else resumeUpdates();scheduleRefresh();});
     safeRefresh();scheduleRefresh();
   
 function ownerToolSection(panel,label){const section=document.createElement('details');const summary=document.createElement('summary');summary.textContent=label;section.append(summary);panel.append(section);return section;}

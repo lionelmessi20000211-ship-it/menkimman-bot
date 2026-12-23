@@ -1696,10 +1696,55 @@ def create_group_webapp_room(
     return room_id
 
 
+# Keep asyncio objects out of the persisted room checkpoint.
+_room_changes: dict[int, asyncio.Event] = {}
+
+
+def notify_room(room: dict):
+    room["revision"] = max(room.get("revision", 0) + 1, time.time_ns() // 1000)
+    event = _room_changes.pop(id(room), None)
+    if event is not None:
+        event.set()
+
+
+async def api_room_updates(request: web.Request) -> web.Response:
+    """Wait without holding the room lock, then return a player-specific view."""
+    user = verify_telegram_init_data(request.headers.get("X-Telegram-Init-Data", ""))
+    if not user:
+        return web.json_response({"ok": False}, status=401)
+    uid = user["id"]
+    rid = request.query.get("room", "").strip().upper()
+    since = request.query.get("since")
+    missing = web.json_response({"ok": False}, status=404)
+    if rid not in rooms:
+        return missing
+    lock = get_room_lock(rid)
+    async with lock:
+        room = rooms.get(rid)
+        if not room or uid not in room["players"]:
+            return missing
+        if since != str(room.get("revision", 0)) or room["status"] != "playing":
+            return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+        event = _room_changes.setdefault(id(room), asyncio.Event())
+    try:
+        await asyncio.wait_for(event.wait(), timeout=12)
+    except asyncio.TimeoutError:
+        pass
+    async with lock:
+        if rooms.get(rid) is not room or uid not in room["players"]:
+            if _room_changes.get(id(room)) is event and rooms.get(rid) is not room:
+                _room_changes.pop(id(room), None)
+            return missing
+        if since == str(room.get("revision", 0)) and room["status"] == "playing":
+            return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
 def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str = "chat"):
     msgs = room.setdefault("chat", [])
+    notify_room(room)
     msgs.append({
-        "id": len(msgs) + 1,
+        "id": (msgs[-1]["id"] if msgs else 0) + 1,
         "uid": uid,
         "name": name,
         "text": text,
@@ -1929,6 +1974,7 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
 
     return {
         "room_id": room["room_id"],
+        "revision": room.get("revision", 0),
         "creator_id": room["creator_id"],
         "group_id": room.get("group_id"),
         "group_title": room.get("group_title"),
@@ -2396,7 +2442,15 @@ async def api_room_chat(request: web.Request) -> web.Response:
         room = rooms.get(room_id)
         if not room or uid not in room["players"]:
             return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
+        nonce = body.get("client_id")
+        if isinstance(nonce, str) and 0 < len(nonce) <= 64:
+            if any(m.get("uid") == uid and m.get("client_id") == nonce for m in room.get("chat", [])):
+                return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+        else:
+            nonce = None
         add_room_chat(room, uid, room["players"][uid]["name"], text[:400], "chat")
+        if nonce:
+            room["chat"][-1]["client_id"] = nonce
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
 
 
@@ -2425,6 +2479,7 @@ async def api_room_chat_react(request: web.Request) -> web.Response:
             reactions.pop(key, None)
         else:
             reactions[key] = emoji
+        notify_room(room)
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
 
 
@@ -2449,7 +2504,7 @@ async def api_room_action(request: web.Request) -> web.Response:
         cur_uid = room_current_uid(room)
         phase = room["phase"]
 
-        if action in ("ask_question", "submit_guess") and body.get("turn_seq") is not None and body.get("turn_seq") != room.get("turn_seq"):
+        if action in ("ask_question", "submit_guess", "vote") and body.get("turn_seq") is not None and body.get("turn_seq") != room.get("turn_seq"):
             return web.json_response({"ok": False, "error": "Navbat o‘zgardi."}, status=409)
 
         if action == "ask_question":
@@ -2491,6 +2546,7 @@ async def api_room_action(request: web.Request) -> web.Response:
             if uid == cur_uid or is_player_out(room["players"][uid]):
                 return web.json_response({"ok": False, "error": "Siz ovoz bera olmaysiz."}, status=403)
             room["votes"][uid] = vote_val
+            notify_room(room)
             active_voters = [
                 p_id for p_id in room["order"]
                 if p_id != cur_uid and not is_player_out(room["players"][p_id])
@@ -2507,6 +2563,7 @@ async def api_room_action(request: web.Request) -> web.Response:
             pool_title = MODE_POOLS.get(room.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
             p["hint"] = get_role_hint(p["role"], p["desc"], pool_title)
             inv["hints"] -= 1
+            notify_room(room)
             save_stats(stats_data)
 
         elif action == "use_reroll":
@@ -4498,6 +4555,7 @@ async def start_web_server():
     app.router.add_get("/api/premium", api_premium)
     app.router.add_post("/api/premium", api_premium)
     app.router.add_get("/api/state", api_state)
+    app.router.add_get("/api/room/updates", api_room_updates)
     app.router.add_get("/api/extras", api_extras)
     app.router.add_post("/api/extras", api_extras)
     app.router.add_get("/api/progress", api_progress)
@@ -4548,6 +4606,13 @@ async def restore_games():
     except (OSError, ValueError, KeyError, TypeError):
         logging.exception("Game recovery failed; preserving snapshots and stopping startup")
         raise
+    # Repair repeated IDs from older versions after the 80-message window rolled over.
+    for saved in saved_rooms.values():
+        last_id = 0
+        for message in saved.get("chat", []):
+            last_id = max(last_id + 1, message.get("id", 0))
+            message["id"] = last_id
+        notify_room(saved)
     rooms.update(saved_rooms)
     games.update(saved_games)
     for rid, room in rooms.items():
