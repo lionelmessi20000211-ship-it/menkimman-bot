@@ -4,7 +4,31 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Men Kimman? — Mini App</title>
-  <style>html{background:#071422}</style>
+  <style>html{background:#071422}
+#finalStats[hidden],#replyBar[hidden]{display:none!important}
+#finalStats,#leagueBody{overflow-wrap:anywhere}
+#leagueBody button,#finalStats button{margin:5px 0;width:100%}
+#leagueBody button:disabled{opacity:.65}
+#finalStats small{display:block;color:var(--edge);margin-top:4px}
+.podium{display:flex;align-items:end;justify-content:center;gap:6px;text-align:center;padding-top:28px}
+.podium>div{width:31%;min-height:106px;border:1px solid #88b8cc66;background:#536e8028;border-radius:16px;padding:10px 3px}
+.podium .rank0{min-height:139px;border-color:#ffce64;background:#ffbe341f}
+.podium .rank1{min-height:119px}
+.podium b{display:grid;place-items:center;margin:-27px auto 12px;border-radius:50%;width:48px;height:48px;background:#142344;color:white;font-size:22px}
+.podium .rank0 b{animation:champ 2s infinite;box-shadow:0 0 18px #ffc353}
+@keyframes champ{50%{transform:translateY(-6px) scale(1.09)}}
+.mk-frame.mk-aurora{--mk-glow:#64ffea;border:3px double #80f1ff!important;box-shadow:0 0 12px #54ffe5,0 0 5px #b25bff inset!important}
+.mk-frame.mk-eclipse{--mk-glow:#ffc354;border:3px double #ffd985!important;box-shadow:0 0 12px #ff6920,0 0 7px #f4d7ff inset!important}
+#chatHistory .chat-msg{touch-action:pan-y}
+#chatHistory .chat-meta .replyBtn{width:32px;min-height:24px;padding:0 4px;background:none;border:0;color:inherit;font-size:17px;vertical-align:middle}
+.quoted,#replyBar{border-left:3px solid var(--edge);padding:4px 8px;background:#102135;color:#dff5ff;font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;min-height:25px;text-align:left}
+#voteWho,#typingLine,#delivery{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--edge);padding-inline:6px;flex:none}
+#voteWho{overflow-x:auto;text-overflow:clip;padding:3px;white-space:pre}
+#micBtn[aria-pressed=true]{background:#9a2039!important;color:white}
+@media(prefers-reduced-motion:no-preference){body.live-chat:not(.no-motion) #clock.urgent{animation:warnTime 1s ease infinite alternate}}
+@keyframes warnTime{to{background:#94212a;box-shadow:inset 0 0 14px #ff3f50}}
+@media(prefers-reduced-motion:reduce){.podium .rank0 b{animation:none}}
+</style>
   <style>
     :root {
       --bg: #0b0f17;
@@ -756,10 +780,10 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
             <span class="pill" id="roomTimerPill">⏳ 0s</span>
           </div>
           <div class="timer-track" id="timerTrack"><div class="timer-fill" id="timerFill"></div></div><div id="resultBanner" class="result-banner" hidden></div><div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
-          <div class="live-tools"><button onclick="toggleRoles()" id="rolesToggle" aria-controls="myRoleCard" aria-expanded="false" data-mk-text="45">👁 Rollar</button><button onclick="toggleRoomMenu()" id="menuToggle" aria-expanded="false">⋮</button></div><div class="row" id="roomCreatorBtns"></div>
+          <div class="live-tools"><button id="micBtn" aria-label="Ovozli chat" aria-pressed="false" onclick="toggleVoice()">🎙</button><button onclick="toggleRoles()" id="rolesToggle" aria-controls="myRoleCard" aria-expanded="false" data-mk-text="45">👁 Rollar</button><button onclick="toggleRoomMenu()" id="menuToggle" aria-expanded="false">⋮</button></div><div class="row" id="roomCreatorBtns"></div>
         </div>
 
-        <div class="card" id="myRoleCard" style="display:none;">
+        <section hidden class="card" id="finalStats"></section><div class="card" id="myRoleCard" style="display:none;">
           <div class="card-title" id="roleCardTitle">🕵️ Sizning maxfiy rolingiz</div>
           <div id="myRoleReveal" class="role-box" style="display:none; margin-bottom:10px;"></div>
           <div class="muted" id="roleCardHint" style="margin-bottom:8px;">O‘z rolingizni faqat qolganlar ko‘radi.</div>
@@ -786,7 +810,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         <div class="card" id="voteCard" style="display:none;">
           <div class="card-title" id="voteTitle" data-mk-text="44">🗳 Ovoz berish</div>
           <div id="voteSubject" style="margin-bottom:10px;"></div>
-          <div class="row" id="voteButtons"></div>
+          <div id="voteWho" title="✓ Ovoz berdi · ◷ Kutilmoqda" aria-label="Ovoz berganlar ✓ va kutilayotganlar ◷"></div><div class="row" id="voteButtons"></div>
         </div>
 
         <div class="card" id="rosterCard">
@@ -797,7 +821,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         <div id="clock"><strong></strong><time></time><i></i></div>
         <div class="card" id="gameChatCard"><canvas id="chatWeather" width="400" height="520" aria-hidden="true"></canvas>
           <div class="card-title" data-mk-text="38">💬 Xona chati</div>
-          <div class="historyWrap"><div class="chat-box" id="chatBox"><div id="chatHistory" role="log" aria-live="polite"></div></div><button hidden id="jumpChat" type="button">↓ Yangi xabar</button></div><div id="inlineActions"></div>
+          <div class="historyWrap"><div class="chat-box" id="chatBox"><div id="chatHistory" role="log" aria-live="polite"></div></div><button hidden id="jumpChat" type="button">↓ Yangi xabar</button></div><div id="typingLine"></div><div id="delivery" role="status"></div><div id="inlineActions"></div><button type="button" id="replyBar" hidden onclick="quote()"></button>
           <div class="row">
             <input id="chatInput" maxlength="400" enterkeyhint="send" data-mk-placeholder="35" placeholder="Xabar yozing…" style="flex:1;" onkeydown="if(event.key==='Enter'&&!event.isComposing&&!event.repeat) sendChat()" />
             <button onclick="sendChat()" data-mk-text="32">Yuborish</button>
@@ -832,7 +856,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
     </div>
 
     <!-- PROFIL / REYTING TABI -->
-    <div class="tab" id="tab-profile">
+    <div class="tab" id="tab-profile"><section class="card"><button onclick="leaguePanel()">🎯 Topshiriqlar, bonus va turnirlar</button><div id="leagueBody"></div></section>
       <div class="card">
         <div class="card-title" data-mk-text="39">👤 Profilim</div>
         <div id="profileDetails"></div>
@@ -884,6 +908,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     }
 
     function switchTab(name) {
+      if(name!=='room' && typeof stopWatch==='function' && document.getElementById('watchLive'))stopWatch()
       document.body.classList.toggle('home-view',name==='home');
       document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -910,7 +935,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     function apiPost(path,payload={}){return requestJSON(path,payload)}
 
     async function autoJoinRoomIfNeeded(data) {
-      const targetRoom = (currentRoomId || initialRoomParam || "").trim().toUpperCase();
+      const targetRoom = (currentRoomId || "").trim().toUpperCase();
       if (!targetRoom || !data.eligible || autoJoinInFlight) return false;
       if (autoJoinAttemptedRoom === targetRoom && !data.room) return false;
 
@@ -938,12 +963,13 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         const gender = document.getElementById("genderSelect")?.value || "male";
         const res = await apiPost("/api/room/join", { room_id: targetRoom, gender });
         if (res.ok && res.room) {
-          currentRoomId = targetRoom;
+          currentInviteLink="";currentRoomId = targetRoom;
           showToast(`Xona #${targetRoom} ga qo‘shildingiz!`);
           return true;
         }
         if (res.error) {
           showToast(res.error);
+          if(res.active){currentRoomId=res.active;currentInviteLink='';return true}
         }
       } catch (e) {
         // Xatolik bo'lsa keyingi pollingda qayta urinmaslik uchun autoJoinAttemptedRoom saqlanadi
@@ -1133,9 +1159,10 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     function renderRoom(room, user) {
       const previousBox=document.getElementById('chatBox');
       const newRoom=previousBox.dataset.room!==room?.room_id;
+      presence(room,newRoom);results(room);
       const follow=newRoom||previousBox.scrollHeight-previousBox.clientHeight-previousBox.scrollTop<64;
       previousBox.dataset.room=room?.room_id||'';
-      if(!room||room.status!=='playing')stopFeed();
+      if(!room||room.status!=='playing')stopFeed();else if(watchTimer)stopWatch();
       if(newRoom){
         document.getElementById('chatHistory').replaceChildren();
         delete previousBox.dataset.key;
@@ -1163,11 +1190,11 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       document.getElementById("roomTimerPill").textContent = room.rem_sec > 0 ? `⏳ ${String(Math.floor(room.rem_sec/60)).padStart(2,"0")}:${String(room.rem_sec%60).padStart(2,"0")}` : mkT("⏸ Kutish");
       document.getElementById("roomStatusText").textContent =
         room.status === "lobby"
-          ? `Lobbi (${room.players.length} o‘yinchi). 5 daqiqa ichida kamida 2 kishi yig‘ilsa, o‘yin avtomatik boshlanadi.`
+          ? room.rematch ? `Revansh · ${room.players.length}/${room.rematch} tayyor. Hamma qo‘shilgach avtomatik boshlanadi.` : `Lobbi (${room.players.length} o‘yinchi). 5 daqiqa ichida kamida 2 kishi yig‘ilsa, o‘yin avtomatik boshlanadi.`
           : room.status === "playing"
             ? mkT("O‘yin davom etmoqda!")
             : room.status === "cancelled"
-              ? mkT("Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.")
+              ? room.manual_cancel ? "Xona egasi kutishni bekor qildi." : mkT("Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.")
               : mkT("O‘yin yakunlandi.");
 
       document.getElementById("timerTrack").hidden = room.status !== "lobby";
@@ -1184,11 +1211,11 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         if (room.status === "lobby") {
           creatorBtns.innerHTML += `<button class="success" onclick="startRoom()">▶️ O‘yinni boshlash</button>`;
         }
-        if (room.status !== "finished") {
+        if (["playing","lobby"].includes(room.status)) {
           creatorBtns.innerHTML += `<button class="danger" onclick="roomAction('end_room')">🛑 Yakunlash</button>`;
         }
       }
-      if (room.status === "lobby") {
+      if (room.status === "lobby" && !room.rematch) {
         creatorBtns.innerHTML += `<button class="secondary inviteMain" onclick="shareRoom()">📤 Taklif yuborish</button>`;
         creatorBtns.innerHTML += `<button class="secondary" onclick="copyRoomLink()">🔗 Havolani nusxalash</button>`;
       }
@@ -1226,6 +1253,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         }
         const utilityRow = myRoleCard.querySelector(".row");
         if (utilityRow) utilityRow.style.display = room.status === "playing" ? "flex" : "none";
+        for(const b of utilityRow?.querySelectorAll('button')||[])b.disabled=room.phase!=='waiting_question'||meObj?.guessed||meObj?.eliminated||Boolean(b.querySelector('#invHints')&&meObj?.hint)
         document.getElementById("invHints").textContent = room.inventory.hints;
         document.getElementById("invRerolls").textContent = room.inventory.rerolls;
       } else {
@@ -1288,7 +1316,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       syncClock(room,turnPlayer);
       const turnKey=room.room_id+":"+room.turn_seq;
       if(actions.dataset.turn!==turnKey){actions.dataset.turn=turnKey;
-        if(!newRoom && document.activeElement?.id==='chatInput')composeMode('chat',false);
+        if(!newRoom && (quoteId||document.activeElement?.id==='chatInput'))composeMode('chat',false);
         else changeComposer(false,false);
         for(const id of ['questionInput','guessInput'])document.getElementById(id).value='';
         if(newRoom)document.getElementById('chatInput').value='';
@@ -1300,6 +1328,8 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       const pending=draft.pending;
       if(pending?.rid===room.room_id&&(room.chat||[]).some(m=>m.uid===user.id&&m.client_id===pending.id)){
         if(draft.value.trim()===pending.text)draft.value='';
+        if(quoteId===pending.reply)quote()
+        delivery('✓ Yuborildi')
         draft.pending=null;
       }
       const jump=document.getElementById('jumpChat');
@@ -1337,6 +1367,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         node.innerHTML=`
           <span class="chat-meta">${escapeHtml(m.kind === "system" ? "🎭 Men Kimman? BOT" : m.name)} · ${new Date(m.ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>${escapeHtml(m.text)}
           <div class="reaction-row">${reactions}</div>`;
+        bindReply(node,m);
         node.onclick=e=>{if(!e.target.closest('button'))node.classList.toggle('open-reactions')};
       }
       while(cursor){const next=cursor.nextElementSibling;cursor.remove();cursor=next}
@@ -1405,7 +1436,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       if (!code) return showToast("Xona kodini kiriting");
       const res = await apiPost("/api/room/join", { room_id: code, gender });
       if (!res.ok) return showToast(res.error || "Xonaga kirib bo‘lmadi");
-      currentRoomId = code;
+      currentInviteLink="";currentRoomId = code;
       playSound("join"); switchTab("room");
       autoJoinAttemptedRoom = code;
       showToast("Xonaga qo‘shildingiz!");
@@ -1500,31 +1531,266 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       const inp=document.getElementById("chatInput");
       const text=inp.value.trim(), rid=currentRoomId;
       if(!text||!rid||inp.dataset.busy)return;
-      if(inp.pending?.text!==text||inp.pending?.rid!==rid){
-        inp.pending={text,rid,id:crypto.randomUUID?.()||Date.now()+'-'+Math.random()};
+      if(inp.pending?.text!==text||inp.pending?.rid!==rid||inp.pending?.reply!==quoteId){
+        inp.pending={text,rid,reply:quoteId,id:crypto.randomUUID?.()||Date.now()+'-'+Math.random()};
       }
       const request=inp.pending;
+      delivery('◷ Yuborilmoqda…');
       inp.dataset.busy="1";
       try{
-        const res=await apiPost('/api/room/chat',{room_id:rid,text,client_id:request.id});
-        if(!res.ok)return showToast(res.error||'Xabar yuborilmadi');
+        const res=await apiPost('/api/room/chat',{room_id:rid,text,client_id:request.id,reply_to:request.reply});
+        if(!res.ok){delivery('! Yuborilmadi');return showToast(res.error||'Xabar yuborilmadi')}
         if(currentRoomId!==rid)return;
         if(inp.pending===request){
+          if(quoteId===request.reply)quote()
+          delivery('✓ Yuborildi')
           if(inp.value.trim()===text)inp.value='';
           inp.pending=null;
         }
         acceptRoom(res.room);
         playSound('send');
       }catch(e){
-        if(inp.pending===request)showToast('Xabar tasdiqlanmadi. Qayta yuborishingiz mumkin.');
+        if(inp.pending===request){delivery('! Tasdiqlanmadi');showToast('Xabar tasdiqlanmadi. Qayta yuborishingiz mumkin.')}
         resumeUpdates();
       }finally{delete inp.dataset.busy}
     }
 
-    function leaveRoomView() {
-      currentRoomId = "";
-      refreshState();
+    const ui=id=>document.getElementById(id)
+let quoteId=null,typingAt=0,typingTimer,deliveryTimer,voice=null
+function quote(m){
+  quoteId=m?.id??null
+  ui('replyBar').hidden=!m
+  ui('replyBar').textContent=m?'✕  '+m.name+' · '+m.text.slice(0,85):''
+  if(m)composeMode('chat')
+}
+function bindReply(node,m){
+  if(m.kind==='system')return
+  const b=document.createElement('button')
+  b.className='replyBtn'
+  b.textContent='↩'
+  b.setAttribute('aria-label','Javob yozish')
+  b.onclick=()=>quote(m)
+  node.querySelector('.chat-meta').append(b)
+  if(m.reply){
+    const q=document.createElement('div')
+    q.className='quoted'
+    q.textContent=m.reply.name+' · '+m.reply.text
+    node.querySelector('.chat-meta').after(q)
+  }
+  let start
+  node.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null}
+  node.ontouchend=e=>{
+    const end=e.changedTouches[0]
+    if(start&&start.clientX-end.clientX>52&&Math.abs(end.clientY-start.clientY)<30){quote(m);haptic()}
+    start=null
+  }
+}
+function delivery(s){
+  clearTimeout(deliveryTimer)
+  ui('delivery').textContent=s
+  if(s)deliveryTimer=setTimeout(()=>delivery(''),3500)
+}
+function typing(){
+  const now=Date.now()
+  if(now-typingAt<1900||latestState?.room?.status!=='playing')return
+  typingAt=now
+  apiPost('/api/room/action',{room_id:currentRoomId,action:'typing',on:true}).catch(()=>{})
+}
+for(const field of ['chatInput','questionInput','guessInput'])ui(field).addEventListener('input',typing)
+function presence(r,changed){
+  if(changed||r?.status!=='playing'){
+    stopVoice()
+    if(changed){quote();delivery('');typingAt=0}
+  }
+  clearTimeout(typingTimer)
+  const label=ui('typingLine')
+  label.textContent=''
+  if(!r||r.status!=='playing')return
+  const writers=r.players.filter(p=>p.typing_ms>0&&!p.is_self&&!p.left)
+  const t=performance.now()
+  function update(){
+    const active=writers.filter(p=>p.typing_ms>performance.now()-t)
+    label.textContent=active.length?active.map(p=>p.name).join(', ')+' yozyapti…':''
+    if(active.length)typingTimer=setTimeout(update,350)
+  }
+  update()
+  const voters=r.players.filter(p=>!p.is_turn&&!p.guessed&&!p.eliminated&&!p.left)
+  ui('voteWho').textContent=voters.map(p=>(p.voted?'✓ ':'◷ ')+p.name).join('   ·   ')
+}
+function stopVoice(){
+  const v=voice
+  if(!v)return
+  voice=null
+  v.proc?.disconnect();v.src?.disconnect()
+  v.stream?.getTracks().forEach(t=>t.stop())
+  v.socket?.close()
+  v.ctx.close().catch(()=>{})
+  ui('micBtn').textContent='🎙'
+  ui('micBtn').setAttribute('aria-pressed','false')
+}
+async function toggleVoice(){
+  if(voice){stopVoice();return}
+  if(!navigator.mediaDevices?.getUserMedia||!window.WebSocket)return showToast('Mikrofon uchun HTTPS va mos Telegram versiyasi kerak')
+  const rid=currentRoomId
+  let v
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000})
+    v=voice={ctx}
+    ui('micBtn').textContent='…'
+    if(ctx.sampleRate!==16000)throw Error('Unsupported sample rate')
+    await ctx.resume()
+    if(v!==voice)return
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+    if(v!==voice||currentRoomId!==rid){stream.getTracks().forEach(t=>t.stop());return}
+    v.stream=stream
+    const socket=v.socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/room/voice')
+    socket.binaryType='arraybuffer'
+    socket.onopen=()=>socket.send(JSON.stringify({initData,room:rid}))
+    socket.onclose=()=>{if(v===voice){stopVoice();showToast('Ovozli aloqa uzildi. Qayta ulanish uchun 🎙 ni bosing.')}}
+    const times=new Map()
+    socket.onmessage=e=>{
+      if(v!==voice)return
+      if(e.data==='ready'){
+        v.ready=true
+        ui('micBtn').textContent='🎙 ON'
+        ui('micBtn').setAttribute('aria-pressed','true')
+        showToast('Mikrofon yoqildi. O‘chirish uchun 🎙 ni bosing.')
+        return
+      }
+      if(e.data.byteLength!==4104)return
+      const id=new Uint8Array(e.data,0,8).join('.')
+      const src=ctx.createBufferSource()
+      src.buffer=ctx.createBuffer(1,2048,16000)
+      const data=src.buffer.getChannelData(0),input=new Int16Array(e.data,8)
+      for(let i=0;i<input.length;i++)data[i]=input[i]/32768
+      const when=Math.max(ctx.currentTime+.04,times.get(id)||0)
+      if(when-ctx.currentTime>.5)return
+      src.connect(ctx.destination);src.start(when);times.set(id,when+.128)
     }
+    const proc=v.proc=ctx.createScriptProcessor(2048,1,1)
+    const src=v.src=ctx.createMediaStreamSource(stream)
+    src.connect(proc);proc.connect(ctx.destination)
+    stream.getAudioTracks()[0].onended=()=>{if(v===voice)stopVoice()}
+    proc.onaudioprocess=e=>{
+      if(v!==voice||!v.ready||socket.readyState!==1||socket.bufferedAmount>16384)return
+      socket.send(Int16Array.from(e.inputBuffer.getChannelData(0),x=>32767*Math.min(1,Math.max(-1,x))))
+    }
+  }catch(e){if(v&&v!==voice)return;stopVoice();showToast('Mikrofonga ruxsat va ulanishni tekshiring')}
+}
+window.addEventListener('pagehide',stopVoice)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()})
+function gameLine(el,text,tag='p'){
+  const n=document.createElement(tag);n.textContent=text;el.append(n);return n
+}
+async function leaveRoomView(){
+  const rid=currentRoomId
+  if(!rid)return
+  if(['playing','lobby'].includes(latestState?.room?.status)){
+    if(!confirm('Xonadan chiqasizmi? Boshlangan raundga qayta kirib bo‘lmaydi.'))return
+    try{
+      const d=await apiPost('/api/room/action',{room_id:rid,action:'leave'})
+      if(!d.ok)return showToast(d.error)
+    }catch{return showToast('Ulanishni tekshiring va qayta urining')}
+  }
+  stopVoice();stopFeed();stateSeq++;currentRoomId='';currentInviteLink='';autoJoinAttemptedRoom=initialRoomParam
+  latestState.room=null;renderRoom(null,latestState.user);switchTab('home');safeRefresh()
+}
+async function replay(){
+  try{
+    const d=await apiPost('/api/room/action',{room_id:currentRoomId,action:'rematch'})
+    if(!d.ok)return showToast(d.error)
+    currentInviteLink='';currentRoomId=d.room.room_id;stateSeq++
+    latestState.room=d.room;renderRoom(d.room,latestState.user);watchRoom()
+    if(d.room.status==='lobby')showToast('Qolganlar ham «Yana o‘ynash»ni bossin')
+  }catch{showToast('Ulanishni tekshiring')}
+}
+function results(r){
+  const box=ui('finalStats')
+  box.hidden=r?.status!=='finished'
+  if(box.hidden)return
+  const key=JSON.stringify([r.room_id,r.players,r.highlight])
+  if(box.dataset.key===key)return
+  box.dataset.key=key;box.replaceChildren()
+  const winners=r.players.filter(p=>p.guessed).sort((a,b)=>b.points-a.points)
+  const best=winners[0],me=r.players.find(p=>p.is_self)
+  const fast=winners.filter(p=>p.seconds!=null).sort((a,b)=>a.seconds-b.seconds)[0]
+  gameLine(box,best?'🏆 MVP · '+best.name:'🏁 G‘olib aniqlanmadi','h2')
+  const podium=gameLine(box,'','div');podium.className='podium'
+  for(const i of [1,0,2]){
+    const p=winners[i]
+    if(!p)continue
+    const col=gameLine(podium,'','div')
+    col.className='rank'+i
+    const face=gameLine(col,(i===0?'👑 ':'')+(p.name||'?').slice(0,1),'b')
+    face.className='mk-frame '+cosmeticClass(p.cosmetics?.frame)
+    gameLine(col,['🥇','🥈','🥉'][i]+' '+p.name,'strong')
+    gameLine(col,p.points+' ball','small')
+  }
+  if(fast)gameLine(box,'⚡ Eng tez topdi · '+fast.name+' · '+fast.seconds+' s')
+  if(r.highlight)gameLine(box,'🤣 '+r.highlight.name+' · '+r.highlight.text+' · '+r.highlight.count+' reaksiya')
+  function stats(p){return p.questions+' savol · '+p.points+' ball · '+p.diamonds_delta+' 💎 · '+p.trophies_delta+' 🏆'}
+  if(me)gameLine(box,'Siz · '+me.role+' · '+stats(me),'strong')
+  for(const p of r.players){
+    const row=gameLine(box,p.name+' — '+p.role+(p.left?' (chiqdi)':''),'p')
+    gameLine(row,stats(p),'small')
+  }
+  if(r.players.filter(p=>!p.left).length>=2)premiumButton(box,'🔄 Yana o‘ynash',replay)
+  else premiumButton(box,'🔄 Yangi xona',()=>{currentRoomId='';currentInviteLink='';latestState.room=null;renderRoom(null,latestState.user);safeRefresh()})
+  premiumButton(box,'📤 Natijani ulashish',()=>{
+    const text='Men kimman? '+(me?.guessed?'Rolimni topdim! ':'')+(me?me.role+' · '+stats(me):'')+'\nSiz ham sinab ko‘ring!'
+    const url='https://t.me/'+(latestState.bot_username||'menkimman1Bot')
+    const link='https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)
+    if(tg?.openTelegramLink)tg.openTelegramLink(link);else window.open(link,'_blank')
+  })
+}
+async function leaguePanel(key,value){
+ const panel=ui('leagueBody')
+ try{
+  const d=key?await apiPost('/api/league',{key,value}):await apiGet('/api/league')
+  if(!d.ok)return showToast(d.error||'Kirishni tekshiring')
+  panel.replaceChildren()
+  const title=s=>gameLine(panel,s,'h3')
+  const action=(label,fn,disabled=false)=>{const b=premiumButton(panel,label,fn);b.disabled=disabled}
+  title('🔥 '+d.days+' kun ketma-ket')
+  action(d.claimed?'Bugun olindi ✓':'Kirish bonusi +'+d.gift+' 💎',()=>leaguePanel('visit'),d.claimed)
+  for(const [name,list] of [['Kunlik',d.daily],['Haftalik',d.tasks]]){
+    title(name+' vazifalar')
+    for(const t of list){
+      gameLine(panel,(t.key==='wins'?'G‘alabalar':'O‘yinlar')+' · '+t.count+'/'+t.target)
+      action(t.claimed?'Olindi ✓':'+'+t.reward+' 💎',async()=>{
+        if(list===d.daily){
+          const res=await apiPost('/api/premium',{action:'claim',key:t.key})
+          if(!res.ok)return showToast(res.error)
+          leaguePanel();safeRefresh()
+        }else leaguePanel(t.key)
+      },t.claimed||t.count<t.target)
+    }
+  }
+  title('🎂 Tug‘ilgan kun · 10 💎')
+  if(!d.birthday){
+    gameLine(panel,'Oy-kunni bir marta saqlaysiz. Yil so‘ralmaydi.')
+    const input=document.createElement('input');input.placeholder='OO-KK (masalan 04-23)';input.maxLength=5;panel.append(input)
+    action('Saqlash',()=>{if(confirm(input.value+' sanasini saqlaysizmi?'))leaguePanel('birthday',input.value)})
+  }else action(d.eligible?'Sovg‘ani olish':d.birthday+' · yiliga bir marta',()=>leaguePanel('gift'),!d.eligible)
+  title('Medallar va ramkalar')
+  gameLine(panel,'Yangi mavsumlar boshlanganidan beri '+d.wins+' g‘alaba')
+  gameLine(panel,d.medals.join(' · ')||'Birinchi g‘alabangiz bilan medal ochiladi')
+  for(const [n,k,label] of [[3,'aurora','Shimol yog‘dusi'],[10,'eclipse','Quyosh tutilishi']]){
+    const b=premiumButton(panel,label+' · '+n+' g‘alaba'+(d.frame===k?' ✓':''),async()=>{
+      const res=await apiPost('/api/extras',{action:'equip',key:k,slot:'frame'})
+      if(res.ok){leaguePanel();safeRefresh()}else showToast(res.error)
+    });b.className='mk-frame mk-'+k;b.disabled=d.wins<n
+  }
+  for(const [label,rows] of [['Haftalik turnir · '+d.week,d.tournament],['Mavsum · '+d.season,d.ranking]]){
+    title(label)
+    if(label.startsWith("Haftalik"))gameLine(panel,"Dushanba kuni eng ko‘p g‘alaba to‘plaganlarga chempion medali beriladi.")
+    if(!rows.length)gameLine(panel,'Hozircha g‘olib yo‘q')
+    for(const p of rows)gameLine(panel,'#'+p.rank+' · '+p.name+(p.me?' (siz)':'')+' · '+p.wins+' g‘alaba')
+  }
+  if(key)safeRefresh()
+ }catch{showToast('Ulanishni tekshiring')}
+}
+
 
     async function buyItem(item) {
       const res = await apiPost("/api/shop/buy", { item });
@@ -1706,6 +1972,7 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     async function showOwner(){try{const d=await apiGet('/api/control');if(!d.ok){document.getElementById('ownerControl')?.remove();document.getElementById('roleEditor')?.remove();return;}const old=document.getElementById('ownerControl');if(old)old.remove();const panel=document.createElement('div');panel.id='ownerControl';panel.className='card';document.getElementById('tab-home').append(panel);let target=panel;const section=(name)=>{const el=document.createElement('details');const h=document.createElement('summary');h.textContent=name;el.append(h);panel.append(el);target=el;return el};const line=t=>{const p=document.createElement('p');p.textContent=t;target.append(p)};const act=async payload=>{const r=await apiPost('/api/control',payload);if(!r.ok)return showToast(r.error||'Xatolik');await showOwner()};line('🔐 Egasi boshqaruv markazi');line('Foydalanuvchilar: '+d.users+' · Guruhlar: '+d.groups+' · Xonalar: '+d.rooms);section('💎 Iqtisodiyot');line('Iqtisod: '+JSON.stringify(d.economy));premiumButton(target,d.freeze?'Xarid va bonuslarni ochish':'Xarid va bonuslarni muzlatish',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'freeze',value:!d.freeze})});line('Kutilayotgan mukofotlar: '+(d.pending_rewards?.diamonds||0)+' 💎');premiumButton(target,d.reward_freeze?'O‘yin mukofotlarini ochish':'O‘yin mukofotlarini muzlatish',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'reward_freeze',value:!d.reward_freeze})});if(!d.reward_freeze&&d.pending_rewards?.count)premiumButton(target,'Kutilayotgan olmoslarni berish',()=>{if(confirm('Barcha saqlangan mukofotlar berilsinmi?'))act({action:'release_rewards'})});section('🎮 Faol xonalar');for(const r of (d.active_rooms||[])){line('Xona '+r.id+' · '+r.status);premiumButton(target,'Xonani yopish',()=>{if(confirm('Xonani yopasizmi?'))act({action:'close_room',room_id:r.id})})}section('📊 Hisobotlar');const reportTarget=target;premiumButton(target,'Olmos hisoboti',async()=>{try{const r=await apiGet('/api/economy');if(!r.ok)return;const section=document.createElement('div');section.className='card';section.textContent='Hisob boshlangan: '+(r.since||'Hali yo‘q');for(const [k,v] of Object.entries(r.periods)){const p=document.createElement('p');p.textContent=({daily:'Kunlik',weekly:'Haftalik',monthly:'Oylik'}[k])+': +'+v.issued+' / −'+v.spent+' 💎 · katta o‘zgarishlar: '+v.large_changes;section.append(p);for(const [reason,a] of Object.entries(v.reasons)){const q=document.createElement('p');q.textContent=reason+': +'+a.issued+' / −'+a.spent;section.append(q)}}const h=document.createElement('h3');h.textContent='Oxirgi olmos operatsiyalari';section.append(h);for(const t of (r.transactions||[])){const p=document.createElement('p');p.textContent=(t.flagged?'⚠️ ':'')+t.at+' · ID '+t.uid+' · '+t.before+' → '+t.after+' · '+t.reason;section.append(p)}reportTarget.querySelector('.card')?.remove();reportTarget.append(section)}catch(e){showToast('Ulanish xatosi')}});section('🛡 Xavfsizlik');premiumButton(target,d.maintenance?'Tanaffusni tugatish':'Texnik tanaffus',()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'maintenance',value:!d.maintenance})});section('📢 E’lonlar');premiumButton(target,'E’lon yaratish',()=>{const text=prompt('E’lon matni');if(text)act({action:'announcement',text})});section('💬 Fikrlar');for(const e of d.feedback){line(e.text+(e.reply?' — Javob: '+e.reply:''));premiumButton(target,'Javob berish',()=>{const text=prompt('Javob');if(text)act({action:'reply',index:e.index,text})})}section('📅 Tadbirlar');for(const e of d.events){line(e.title+' · '+new Date(e.start*1000).toLocaleString());if(e.end*1000>Date.now())premiumButton(target,'Tadbirni yopish',()=>{if(confirm('Tadbir yopilsinmi?'))act({action:'event_close',id:e.id})});}premiumButton(target,'Tadbir yaratish',()=>{const title=prompt('Tadbir nomi');if(!title)return;const start=prompt('Boshlanish (YYYY-MM-DDTHH:mm, mahalliy vaqt)');if(!start)return;const end=prompt('Tugash (YYYY-MM-DDTHH:mm, mahalliy vaqt)');if(!end)return;const a=Date.parse(start),b=Date.parse(end);if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return showToast('Vaqt xato');const description=prompt('Tadbir tavsifi (500 belgigacha)','');if(description===null)return;const souvenir=confirm('Tadbirda o‘yin yakunlaganlarga esdalik berilsinmi?');const raw=prompt('Bir martalik olmos mukofoti (0–100)','0');if(raw===null)return;const diamonds=Number(raw);if(!Number.isInteger(diamonds)||diamonds<0||diamonds>100)return showToast('Mukofot xato');const theme=prompt('Dizayn: Galaxy, Royal, Ice, Fire, Emerald, Midnight (bo‘sh = odatiy)','');if(theme===null)return;const music=prompt('Musiqa: '+Object.keys(soundPacks).join(', ')+' (bo‘sh = odatiy)','');if(music===null)return;act({action:'event',title,start:Math.floor(a/1000),end:Math.floor(b/1000),description,souvenir,diamonds,theme,music})});section('🗳 So‘rovnomalar');for(const p of (d.polls||[])){line(p.title+' · '+p.options.map((o,i)=>o+': '+p.counts[i]).join(' / '));if(p.ends*1000>Date.now())premiumButton(target,'Ovoz berishni yakunlash',()=>{if(confirm('Yakunlansinmi?'))act({action:'poll_close',id:p.id})});}premiumButton(target,'So‘rovnoma yaratish',()=>{const title=prompt('Savol');if(!title)return;const raw=prompt('Variantlar (| bilan ajrating)');if(!raw)return;const h=prompt('Davomiyligi (soat, 1–720)','24');if(h===null)return;const hours=Number(h);if(!Number.isInteger(hours)||hours<1||hours>720)return showToast('Vaqt xato');act({action:'poll_create',title,options:raw.split('|'),hours})});section('⚙️ Funksiyalar');for(const [key,label] of Object.entries({polls:'Ovoz berish',daily_tasks:'Kunlik vazifalar'})){const enabled=d.flags?.[key]!==false;premiumButton(target,label+': '+(enabled?'yoqilgan':'o‘chirilgan'),()=>{if(confirm('Tasdiqlaysizmi?'))act({action:'flag',flag:key,value:!enabled})})}section('📋 Amallar tarixi');for(const a of d.audit)line(a.action+' · '+new Date(a.ts*1000).toLocaleString());panel.scrollIntoView({block:'start'});}catch(e){showToast('Ulanish xatosi')}}
     async function sendFeedback(){const text=prompt('Taklif yoki xatolik');if(text){const p=await apiPost('/api/feedback',{text});showToast(p.ok?'Yuborildi':p.error||'Xatolik');}}
     const connectionBanner=document.createElement('div');connectionBanner.textContent='Internet bilan aloqa uzildi. Qayta ulanmoqda…';connectionBanner.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#7c4821;color:white;padding:8px;text-align:center';connectionBanner.hidden=true;document.body.append(connectionBanner);
+    new MutationObserver(rows=>{if(connectionBanner.hidden&&rows.some(x=>x.oldValue===null))showToast('✓ Aloqa tiklandi')}).observe(connectionBanner,{attributeFilter:['hidden'],attributeOldValue:true})
     let polling=false;async function safeRefresh(){if(polling)return;polling=true;try{if(await refreshState()!==false)connectionBanner.hidden=true;}catch(e){connectionBanner.hidden=false;}finally{polling=false;}}
     window.addEventListener('online',resumeUpdates);window.addEventListener('offline',()=>{stopFeed();connectionBanner.hidden=false});
 
@@ -1744,11 +2011,14 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     const presetSelect=document.createElement('select');function listDesigns(){presetSelect.replaceChildren();for(const name of Object.keys(savedDesigns))presetSelect.add(new Option(name,name))}designPanel.append(presetSelect);listDesigns();premiumButton(designPanel,'Saqlash',()=>{const name=prompt('Dizayn nomi');if(name&&name.length<=40&&Object.keys(savedDesigns).length<20){savedDesigns={...savedDesigns,[name]:{...design}};mkStore.setItem('mk-design-presets',JSON.stringify(savedDesigns));listDesigns()}});premiumButton(designPanel,'Tanlash',()=>{if(Object.hasOwn(savedDesigns,presetSelect.value)){design={...savedDesigns[presetSelect.value]};applyDesign()}});premiumButton(designPanel,'Standart',()=>{design={accent:'#3b82f6',font:15};applyDesign()});applyDesign();
     async function openRoleEditor(mode='random'){const d=await apiGet('/api/roles?mode='+encodeURIComponent(mode));if(!d.ok)return;document.getElementById('roleEditor')?.remove();const panel=document.createElement('div');panel.id='roleEditor';panel.className='card';document.getElementById('tab-home').append(panel);const select=document.createElement('select');for(const m of d.modes)select.add(new Option(m,m));select.value=mode;select.onchange=()=>openRoleEditor(select.value);panel.append(select);const search=document.createElement('input');search.placeholder='Rol qidirish';panel.append(search);const list=document.createElement('div');panel.append(list);async function edit(r){const name=prompt('Rol nomi',r?.name||'');if(!name)return;const description=prompt('Tavsif',r?.description||'');if(!description)return;const category=prompt('general yoki sport',r?.category||'general');if(!category)return;const result=await apiPost('/api/roles',{mode,id:r?.id,name,description,category});if(result.ok)openRoleEditor(mode);else showToast(result.error||'Xatolik')}premiumButton(panel,'Yangi rol',()=>edit());function draw(){list.replaceChildren();for(const r of d.roles.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase())).slice(0,100)){const row=document.createElement('div');row.textContent=r.name+' · '+r.description;list.append(row);premiumButton(row,'Tahrirlash',()=>edit(r));premiumButton(row,r.enabled?'O‘chirish':'Yoqish',async()=>{const x=await apiPost('/api/roles',{mode,id:r.id,enabled:!r.enabled});if(x.ok)openRoleEditor(mode);else showToast(x.error||'Xatolik')})}}search.oninput=draw;draw();panel.scrollIntoView()}
     const oldShowOwner=showOwner;showOwner=async function(){await oldShowOwner();const panel=document.getElementById('ownerControl');if(panel)premiumButton(panel,'🎭 Rollar muharriri',()=>openRoleEditor())};
-    const watchPanel=document.createElement('div');watchPanel.className='card';document.getElementById('tab-home').append(watchPanel);
+    premiumButton(document.getElementById('tab-top'),'🏆 Haftalik turnir va mavsum',()=>{switchTab('profile');leaguePanel()})
+    const watchPanel=document.createElement('div');watchPanel.className='card';document.getElementById('lobbySetupCard').append(watchPanel);
     let watchTimer=null, watchGeneration=0;
-    const watchBody=document.createElement('div');
+    const watchBody=document.createElement('div');watchBody.id='watchLive';
     function stopWatch(){watchGeneration++;clearInterval(watchTimer);watchTimer=null;watchBody.replaceChildren()}
-    premiumButton(watchPanel,'👁 O‘yinni kuzatish',()=>{const code=prompt('Xona kodi')?.trim().toUpperCase();if(!code||! /^[A-Z0-9]{6}$/.test(code))return;stopWatch();const generation=watchGeneration;let busy=false;async function update(){if(busy||generation!==watchGeneration)return;busy=true;try{const d=await apiGet('/api/spectate?room='+encodeURIComponent(code));if(generation!==watchGeneration)return;if(!d.ok){stopWatch();showToast(d.error||'Xona topilmadi');return}watchBody.replaceChildren();const line=t=>{const p=document.createElement('p');p.textContent=t;watchBody.append(p)};line('👁 Tomoshabin · '+code+' · '+(d.room.status==='finished'?'Yakunlandi':'Davom etmoqda'));for(const p of d.room.players)line(p.name+(p.guessed?' 🏆':''));for(const m of d.room.chat)line(m.text);if(d.room.status==='finished')clearInterval(watchTimer)}catch(e){if(generation===watchGeneration)showToast('Ulanish xatosi')}finally{busy=false}}watchTimer=setInterval(update,4000);update()});premiumButton(watchPanel,'Kuzatishni to‘xtatish',stopWatch);watchPanel.append(watchBody);
+    premiumButton(watchPanel,'👁 O‘yinni kuzatish',()=>{const code=(ui('joinRoomInput').value.trim()||prompt('Xona kodi'))?.trim().toUpperCase();if(!code||! /^[A-Z0-9]{6}$/.test(code))return;stopWatch();const generation=watchGeneration;let busy=false;async function update(){if(busy||generation!==watchGeneration)return;busy=true;try{const d=await apiGet('/api/spectate?room='+encodeURIComponent(code));if(generation!==watchGeneration)return;if(!d.ok){stopWatch();showToast(d.error||'Xona topilmadi');return}watchBody.replaceChildren();const line=t=>{const p=document.createElement('p');p.textContent=t;watchBody.append(p)};line('👁 Tomoshabin · '+code+' · '+(d.room.status==='finished'?'Yakunlandi':'Davom etmoqda'));line(d.room.stage+' · '+d.room.seconds+' s')
+        for(const p of d.room.players)line(p.name+(p.guessed?' 🏆':p.out?' · chiqdi':p.turn?' 🎤':p.voted?' ✓':''))
+        for(const m of d.room.chat.slice(-6))line(m.text);if(d.room.status==='finished')clearInterval(watchTimer)}catch(e){if(generation===watchGeneration)showToast('Ulanish xatosi')}finally{busy=false}}watchTimer=setInterval(update,4000);update()});premiumButton(watchPanel,'Kuzatishni to‘xtatish',stopWatch);watchPanel.append(watchBody);
     const museumPanel=document.createElement('div');museumPanel.className='card';document.getElementById('tab-profile').append(museumPanel);
     const museumBody=document.createElement('div');const museumYear=document.createElement('input');museumYear.type='number';museumYear.min=2000;museumYear.max=2100;museumYear.value=new Date().getFullYear();
     async function loadMuseum(){try{const d=await apiGet('/api/museum?year='+encodeURIComponent(museumYear.value));if(!d.ok)throw Error('Hisobot ochilmadi');museumBody.replaceChildren();const line=t=>{const p=document.createElement('p');p.textContent=t;museumBody.append(p);return p};line('Umumiy: '+d.games+' o‘yin · '+d.wins+' g‘alaba · '+(d.win_rate??'—')+'%');line('Eng uzun seriya: '+(d.best_streak??'Ma’lumot yo‘q'));line(d.year+' · qayd etilgan '+d.recorded_games+' o‘yin');for(const m of d.months){const p=line(m.month+' · '+(m.games===null?'Ma’lumot yo‘q':m.wins+'/'+m.games));if(m.games>0){const bar=document.createElement('progress');bar.max=m.games;bar.value=m.wins;p.append(bar)}}line('🏆 Mukofotlar muzeyi');for(const t of d.trophies)line((t.unlocked?'🏆 ':'🔒 ')+t.name);for(const x of d.souvenirs)line('🎁 '+x.name+' · '+x.date);for(const x of d.owned)line('🎨 '+x);premiumButton(museumBody,'Hisobotni nusxalash',async()=>{try{await navigator.clipboard.writeText('Men Kimman? · '+d.year+' · '+d.recorded_games+' o‘yin · '+d.recorded_wins+' g‘alaba');showToast('Nusxalandi')}catch(e){showToast('Nusxalash imkoni yo‘q')}})}catch(e){showToast(e.message)}}

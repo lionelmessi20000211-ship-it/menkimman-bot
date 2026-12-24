@@ -1,3 +1,5 @@
+import league
+import live_audio
 import performance
 import rewards
 import uuid
@@ -1230,6 +1232,7 @@ def record_game_participation(uid: int, won: bool = False, persist=True):
     extra = stats_data.setdefault("extras", {}).setdefault(uid_str, {})
     history = extra.setdefault("history", [])
     upgrade.participation(stats_data, uid, won)
+    league.played(stats_data, uid, won)
     upgrade.referral_verify(stats_data, uid)
     history.append({"ts": int(time.time()), "won": bool(won)})
     del history[:-2000]
@@ -1621,9 +1624,10 @@ def settle_player(game, uid, won, trophies, diamonds, pts=0, chat_id=None):
                 group = stats_data["group_scores"].setdefault(str(chat_id), {})
                 group[key] = group.get(key, 0) + pts
         record_game_participation(uid, won, persist=False)
+    before_trophies = stats_data.get("trophies",{}).get(str(uid),0)
     result = rewards.settle(stats_data, match_id, uid, won, trophies, diamonds, mutate, save_stats)
     player = game["players"][uid]
-    player.update(settled=True, trophies_delta=result["trophies"], diamonds_delta=result["diamonds"])
+    player.update(settled=True, trophies_delta=max(-before_trophies,result["trophies"]), diamonds_delta=result["diamonds"])
     return result
 
 
@@ -1634,6 +1638,119 @@ async def finalize_remaining_losers(chat_id: int | None, game: dict):
 
 
 # ================= MINI APP XONALAR TIZIMI =================
+def member(room, uid):
+    return uid in room["players"] and not room["players"][uid].get("left")
+
+
+def track_owner(room, uid):
+    """Called under the room lock by authenticated members, including after restart."""
+    if room["status"] not in ("lobby","playing") or not member(room,uid):
+        return
+    now = time.time()
+    if uid == room["creator_id"]:
+        room["owner_seen"] = now
+    elif now-room.setdefault("owner_seen",now)>=90 and not is_player_out(room["players"][uid]):
+        room.update(creator_id=uid, owner_seen=now)
+        add_room_chat(room,None,"Tizim","Aloqa uzildi. Yangi xona egasi — "+room["players"][uid]["name"],"system")
+
+
+def active_room(uid):
+    return next((rid for rid, r in rooms.items()
+                 if r["status"] in ("lobby","playing") and member(r,uid)), "")
+
+
+def reject(message):
+    return web.json_response({"ok":False,"error":message},status=409)
+
+
+async def leave_player(rid, room, uid):
+    current = room_current_uid(room)
+    if room["status"] == "lobby":
+        room["order"].remove(uid)
+        del room["players"][uid]
+    else:
+        room["players"][uid].update(left=True, eliminated=True)
+        room["votes"].pop(uid,None)
+    room.get("typing",{}).pop(str(uid),None)
+    peers = [i for i in room["order"] if member(room,i)]
+    if not peers:
+        room.update(status="cancelled",phase="cancelled",lobby_deadline=0,deadline=0)
+        if room.get("lobby_timer_task"):
+            room["lobby_timer_task"].cancel()
+        cancel_room_timer(room)
+        notify_room(room)
+        return
+    if uid == room["creator_id"]:
+        owner = next((i for i in peers if not is_player_out(room["players"][i])),peers[0])
+        room.update(creator_id=owner,owner_seen=time.time())
+        add_room_chat(room,None,"Tizim","Yangi xona egasi — "+room["players"][owner]["name"],"system")
+    if room["status"] == "playing":
+        active = [i for i in peers if not is_player_out(room["players"][i])]
+        if len(active)<=1 or current==uid:
+            if len(active)<=1:
+                room.update(status="finished",phase="finished",deadline=0)
+                cancel_room_timer(room)
+                add_room_chat(room,None,"Tizim","O‘yinchi chiqdi. O‘yin to‘xtatildi.","system")
+            else:
+                await room_advance_turn_unlocked(rid,room)
+        elif room["phase"].startswith("voting") and all(i in room["votes"] for i in active if i!=current):
+            await room_resolve_votes_unlocked(rid,room)
+    notify_room(room)
+
+
+async def rematch(old, uid):
+    if old["status"]!="finished" or not member(old,uid) or upgrade.root(stats_data).get("maintenance"):
+        return reject("Revansh hozir mumkin emas")
+    if sum(member(old,i) for i in old["order"])<2:
+        return reject("Revansh uchun kamida ikki o‘yinchi kerak. Yangi xona oching.")
+    eligible,_,_ = await ensure_player_eligibility(uid,group_id=old.get("group_id"))
+    if not eligible:
+        return reject("Kirish shartlari bajarilmagan")
+    rid = old.get("next_room")
+    if active_room(uid) and active_room(uid)!=rid:
+        return reject("Avval faol xonadan chiqing")
+    p = old["players"][uid]
+    if rid not in rooms or rooms[rid]["status"]=="cancelled":
+        rid = create_group_webapp_room(uid,p["name"],p.get("username",""),old.get("group_id"),old.get("group_title") or "Revansh",old["mode"])
+        old["next_room"]=rid
+        rooms[rid]["theme"]=old.get("theme","default")
+        rooms[rid]["players"][uid]["gender"]=p.get("gender","male")
+        rooms[rid]["rematch_ids"]=[i for i in old["order"] if member(old,i)]
+        notify_room(old)
+    async with get_room_lock(rid):
+        new = rooms[rid]
+        if active_room(uid) and active_room(uid)!=rid:
+            return reject("Avval faol xonadan chiqing")
+        if not member(new,uid):
+            if new["status"]!="lobby":
+                return reject("Revansh allaqachon boshlangan")
+            new["players"][uid] = dict(name=p["name"], username=p.get("username",""),gender=p.get("gender","male"),role="",desc="",hint=None,points=0)
+            new["order"].append(uid)
+            add_room_chat(new,None,"Tizim",p["name"]+" revanshga qo‘shildi","system")
+        if new["status"]=="lobby" and all(i in new["players"] for i in new["rematch_ids"]):
+            await start_room_game_unlocked(rid,new)
+        return web.json_response({"ok":True,"room":serialize_room_for_user(new,uid)})
+
+
+async def api_league(request):
+    user = await authenticate_request(request)
+    if not user:
+        return web.json_response({"ok":False},status=401)
+    uid=user["id"]
+    eligible,_,_ = await poll_eligibility_cache.get(
+        (uid,None,has_started_bot(uid)), lambda: ensure_player_eligibility(uid,group_id=None))
+    if not eligible:
+        return reject("Kirish shartlari bajarilmagan")
+    league.visit(stats_data,uid,save_stats)
+    if request.method=="POST":
+        b=await request.json()
+        try:
+            league.claim(stats_data,uid,b.get("key"),b.get("value"),save_stats)
+        except ValueError as err:
+            return reject(str(err))
+    return web.json_response({"ok":True,**league.panel(stats_data,uid)},headers={"Cache-Control":"no-store"})
+
+
 def create_group_webapp_room(
     creator_uid: int,
     creator_name: str,
@@ -1721,8 +1838,9 @@ async def api_room_updates(request: web.Request) -> web.Response:
     lock = get_room_lock(rid)
     async with lock:
         room = rooms.get(rid)
-        if not room or uid not in room["players"]:
+        if not room or not member(room,uid):
             return missing
+        track_owner(room,uid)
         if since != str(room.get("revision", 0)) or room["status"] != "playing":
             return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
         event = _room_changes.setdefault(id(room), asyncio.Event())
@@ -1731,13 +1849,23 @@ async def api_room_updates(request: web.Request) -> web.Response:
     except asyncio.TimeoutError:
         pass
     async with lock:
-        if rooms.get(rid) is not room or uid not in room["players"]:
+        if rooms.get(rid) is not room or not member(room,uid):
             if _room_changes.get(id(room)) is event and rooms.get(rid) is not room:
                 _room_changes.pop(id(room), None)
             return missing
         if since == str(room.get("revision", 0)) and room["status"] == "playing":
             return web.json_response({"ok": True})
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
+
+
+def update_highlight(room, msgs, archived=False):
+    key = "archived_best" if archived else "highlight"
+    best = room.get("archived_best") or {}
+    for msg in msgs:
+        n=len(msg.get("reactions",{}))
+        if msg.get("kind")=="question" and n>best.get("count",0):
+            best=dict(name=msg["name"],text=msg["text"],count=n)
+    room[key]=best or None
 
 
 def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str = "chat"):
@@ -1752,6 +1880,8 @@ def add_room_chat(room: dict, uid: int | None, name: str, text: str, kind: str =
         "ts": int(time.time()),
         "reactions": {},
     })
+    if len(msgs)>80 and msgs[0].get("kind")=="question":
+        update_highlight(room,[msgs[0]],archived=True)
     if len(msgs) > 80:
         room["chat"] = msgs[-80:]
 
@@ -1910,6 +2040,8 @@ async def room_resolve_votes_unlocked(room_id: str, room: dict, auto_timeout: bo
         lose_cnt = sum(1 for v in room["votes"].values() if v == "lose")
 
         if win_cnt > lose_cnt:
+            asker["seconds"]=max(0,round(room.get("guess_at",time.time())-room.get("started_at",time.time())))
+            asker["place"]=room["guessed_count"]+1
             asker["guessed"] = True
             pts = max(1, len(room["players"]) - room["guessed_count"])
             rank_idx = room["guessed_count"]
@@ -1952,6 +2084,12 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
         show_role = (uid in room.get("players", {}) and not is_self and room.get("status") == "playing") or (room.get("status") == "finished" and uid in room.get("players", {}))
         players_list.append({
             "uid": pid,
+            "left":bool(p.get("left")),
+            "voted":pid in room.get("votes",{}),
+            "questions":p.get("questions",0),
+            "place":p.get("place"),
+            "seconds":p.get("seconds"),
+            "typing_ms":max(0,int((room.get("typing",{}).get(str(pid),0)-time.time())*1000)),
             "cosmetics": visible_cosmetics(stats_data.get("extras", {}).get(str(pid), {})),
             "name": p["name"],
             "gender": p.get("gender", "male"),
@@ -1974,6 +2112,9 @@ def serialize_room_for_user(room: dict, uid: int) -> dict:
 
     return {
         "room_id": room["room_id"],
+        "rematch":len(room.get("rematch_ids",[])),
+        "manual_cancel":bool(room.get("cancelled_manually")),
+        "highlight":room.get("highlight") if room["status"]=="finished" else None,
         "revision": room.get("revision", 0),
         "creator_id": room["creator_id"],
         "group_id": room.get("group_id"),
@@ -2132,6 +2273,8 @@ async def api_state(request: web.Request) -> web.Response:
         (uid, group_id, has_started_bot(uid)),
         lambda: ensure_player_eligibility(uid, group_id=group_id),
     )
+    if eligible:
+        league.visit(stats_data,uid,save_stats)
     uid_str = str(uid)
 
     top_uids = performance.top_users(stats_data["trophies"], stats_data["scores"])
@@ -2150,10 +2293,11 @@ async def api_state(request: web.Request) -> web.Response:
 
     room_payload = None
     if not room_id:
-        room_id = next((rid for rid, r in rooms.items() if uid in r.get("players", {}) and r.get("status") in ("lobby", "playing")), "")
+        room_id = active_room(uid)
     if room_id and room_id in rooms:
         async with get_room_lock(room_id):
-            if room_id in rooms and (uid in rooms[room_id].get("players", {}) or rooms[room_id].get("status") == "lobby"):
+            if room_id in rooms and member(rooms[room_id],uid):
+                track_owner(rooms[room_id],uid)
                 room_payload = serialize_room_for_user(rooms[room_id], uid)
 
     return web.json_response({
@@ -2214,6 +2358,8 @@ async def api_room_create(request: web.Request) -> web.Response:
     if not eligible:
         return web.json_response({"ok": False, "error": "Avval /start bosing va kanalga obuna bo‘ling.", "requirements": reqs}, status=403)
 
+    if active_room(uid):
+        return reject("Avval faol xonadan chiqing")
     mode = body.get("mode", "random")
     if mode not in MODE_POOLS:
         mode = "random"
@@ -2305,6 +2451,12 @@ async def api_room_join(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "Kirish shartlari bajarilmagan.", "requirements": reqs}, status=403)
 
         gender = "female" if body.get("gender") == "female" else "male"
+        if active_room(uid) and active_room(uid)!=room_id:
+            return web.json_response({"ok":False,"error":"Avval faol xonadan chiqing","active":active_room(uid)},status=409)
+        if room.get("rematch_ids") and uid not in room["rematch_ids"]:
+            return reject("Bu xona oldingi o‘yin ishtirokchilari uchun")
+        if uid in room["players"] and not member(room,uid):
+            return reject("Siz bu o‘yindan chiqdingiz")
         if uid not in room["players"]:
             if room["status"] != "lobby":
                 return web.json_response({"ok": False, "error": "O‘yin allaqachon boshlangan."}, status=400)
@@ -2360,6 +2512,7 @@ async def start_room_game_unlocked(room_id: str, room: dict) -> bool:
             "diamonds_delta": 0, "settled": False,
         })
 
+    room["started_at"]=time.time()
     room["order"] = pids
     room["turn_idx"] = 0
     room["turn_seq"] = 1
@@ -2440,7 +2593,7 @@ async def api_room_chat(request: web.Request) -> web.Response:
 
     async with get_room_lock(room_id):
         room = rooms.get(room_id)
-        if not room or uid not in room["players"]:
+        if not room or not member(room,uid):
             return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
         nonce = body.get("client_id")
         if isinstance(nonce, str) and 0 < len(nonce) <= 64:
@@ -2448,7 +2601,14 @@ async def api_room_chat(request: web.Request) -> web.Response:
                 return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
         else:
             nonce = None
+        ref=body.get("reply_to")
+        parent=next((m for m in room["chat"] if m["id"]==ref),None)
+        if ref is not None and not parent:
+            return reject("Asl xabar eskirgan, javobni bekor qilib yuboring")
+        room.get("typing",{}).pop(str(uid),None)
         add_room_chat(room, uid, room["players"][uid]["name"], text[:400], "chat")
+        if parent:
+            room["chat"][-1]["reply"] = dict(id=parent["id"],name=parent["name"],text=parent["text"][:110])
         if nonce:
             room["chat"][-1]["client_id"] = nonce
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
@@ -2468,7 +2628,7 @@ async def api_room_chat_react(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "Bu emoji qo‘llab-quvvatlanmaydi."}, status=400)
     async with get_room_lock(room_id):
         room = rooms.get(room_id)
-        if not room or uid not in room.get("players", {}):
+        if not room or not member(room,uid):
             return web.json_response({"ok": False, "error": "Xona yoki ishtirokchi topilmadi."}, status=404)
         msg = next((m for m in room.get("chat", []) if m.get("id") == message_id), None)
         if not msg:
@@ -2479,6 +2639,7 @@ async def api_room_chat_react(request: web.Request) -> web.Response:
             reactions.pop(key, None)
         else:
             reactions[key] = emoji
+        update_highlight(room,room["chat"])
         notify_room(room)
         return web.json_response({"ok": True, "room": serialize_room_for_user(room, uid)})
 
@@ -2496,10 +2657,27 @@ async def api_room_action(request: web.Request) -> web.Response:
 
     async with get_room_lock(room_id):
         room = rooms.get(room_id)
-        if not room or room["status"] != "playing":
+        if not room or not member(room,uid):
+            return reject("Siz bu xonada emassiz")
+        if action!="leave" and uid==room["creator_id"]:
+            track_owner(room,uid)
+        if action == "rematch":
+            return await rematch(room,uid)
+        if action == "leave":
+            if room["status"] in ("lobby","playing"):
+                add_room_chat(room,None,"Tizim",room["players"][uid]["name"]+" chiqdi","system")
+                await leave_player(room_id,room,uid)
+            return web.json_response({"ok":True})
+        if action=="end_room" and room["status"]=="lobby":
+            if uid not in (room["creator_id"],OWNER_ID):
+                return reject("Faqat xona egasi bekor qila oladi")
+            if room.get("lobby_timer_task"):
+                room["lobby_timer_task"].cancel()
+            room.update(status="cancelled",phase="cancelled",lobby_deadline=0,lobby_timer_task=None, cancelled_manually=True)
+            add_room_chat(room,None,"Tizim","Xona bekor qilindi","system")
+            return web.json_response({"ok":True,"room":serialize_room_for_user(room,uid)})
+        if room["status"] != "playing":
             return web.json_response({"ok": False, "error": "Faol o‘yin topilmadi."}, status=400)
-        if uid not in room["players"]:
-            return web.json_response({"ok": False, "error": "Siz bu xonada emassiz."}, status=403)
 
         cur_uid = room_current_uid(room)
         phase = room["phase"]
@@ -2507,13 +2685,29 @@ async def api_room_action(request: web.Request) -> web.Response:
         if action in ("ask_question", "submit_guess", "vote") and body.get("turn_seq") is not None and body.get("turn_seq") != room.get("turn_seq"):
             return web.json_response({"ok": False, "error": "Navbat o‘zgardi."}, status=409)
 
+        player = room["players"][uid]
+        if action=="typing":
+            if room.get("typing",{}).get(str(uid),0)>time.time()+3 and body.get("on"):
+                return web.json_response({"ok":True})
+            room.setdefault("typing",{})[str(uid)]=time.time()+4 if body.get("on") else 0
+            notify_room(room)
+            return web.json_response({"ok":True})
+        if action in ("use_hint","use_reroll"):
+            if is_player_out(player) or phase!="waiting_question":
+                return reject("Hozir bu amal mumkin emas")
+            if action=="use_hint" and player.get("hint"):
+                return reject("Bu rol uchun maslahat allaqachon olingan")
+            if action=="use_reroll" and time.time()-player.get("reroll_at",0)<1:
+                return reject("Rol hozirgina almashtirildi")
         if action == "ask_question":
             if uid != cur_uid or phase != "waiting_question":
                 return web.json_response({"ok": False, "error": "Hozir savol berish navbatingiz emas."}, status=400)
             if not text:
                 return web.json_response({"ok": False, "error": "Savol matnini kiriting."}, status=400)
             cancel_room_timer(room)
+            room.get("typing",{}).pop(str(uid),None)
             room["players"][uid]["missed_turns"] = 0
+            player["questions"]=player.get("questions",0)+1
             room["phase"] = "voting_question"
             room["current_question"] = text[:300]
             room["votes"] = {}
@@ -2527,8 +2721,10 @@ async def api_room_action(request: web.Request) -> web.Response:
             if not text:
                 return web.json_response({"ok": False, "error": "Taxminingizni yozing."}, status=400)
             cancel_room_timer(room)
+            room.get("typing",{}).pop(str(uid),None)
             room["players"][uid]["missed_turns"] = 0
             room["phase"] = "voting_guess"
+            room["guess_at"] = time.time()
             room["guess_text"] = text[:200]
             room["votes"] = {}
             room["deadline"] = time.time() + VOTE_TIMEOUT
@@ -2579,11 +2775,12 @@ async def api_room_action(request: web.Request) -> web.Response:
             else:
                 cands = [r for r in pool if r[0] not in used]
             if not cands:
-                cands = list(pool)
+                return reject("Boshqa mos rol qolmadi. Imkoniyat saqlandi.")
             new_role, new_desc, _ = random.choice(cands)
             p["role"] = new_role
             p["desc"] = new_desc
             p["hint"] = None
+            p["reroll_at"]=time.time()
             inv["rerolls"] -= 1
             save_stats(stats_data)
             add_room_chat(room, None, "Tizim", f"🔄 {p['name']} rolini almashtirdi!", "system")
@@ -3285,6 +3482,9 @@ async def on_use_hint(callback: CallbackQuery):
         return
 
     p = target_game["players"][uid]
+    if p.get("hint_used") or is_player_out(p):
+        return await callback.answer("Maslahat qayta olinmaydi",show_alert=True)
+    p["hint_used"]=True
     pool_title = MODE_POOLS.get(target_game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[0]
     hint_txt = get_role_hint(p["role"], p["desc"], pool_title)
 
@@ -3328,20 +3528,22 @@ async def on_use_reroll(callback: CallbackQuery):
         return
 
     p = target_game["players"][uid]
+    if target_game.get("phase","").startswith("voting") or is_player_out(p):
+        return await callback.answer("Hozir rolni almashtirib bo‘lmaydi",show_alert=True)
     pool = target_game.get("pool") or MODE_POOLS.get(target_game.get("mode", "random"), ("🎲 Asosiy o‘yin (Random)", ROLES))[1]
     used_roles = {pl.get("role") for pl in target_game["players"].values() if pl.get("role")}
     if p.get("gender") == "female":
         cands = [r for r in pool if r[2] != "sport" and r[0] not in used_roles]
-        if not cands:
-            cands = [r for r in pool if r[2] != "sport"]
+
     else:
         cands = [r for r in pool if r[0] not in used_roles]
     if not cands:
-        cands = list(pool)
+        return await callback.answer("Boshqa mos rol qolmadi",show_alert=True)
 
     new_role, new_desc, _ = random.choice(cands)
     p["role"] = new_role
     p["desc"] = new_desc
+    p["hint_used"]=False
     inv["rerolls"] -= 1
     save_stats(stats_data)
 
@@ -3617,6 +3819,9 @@ async def create_group_webapp_room_message(callback: CallbackQuery, mode: str):
     chat_id = callback.message.chat.id
     user = callback.from_user
     group_title = callback.message.chat.title or "Guruh"
+    if active_room(user.id):
+        await callback.answer("Avval faol xonadan chiqing",show_alert=True)
+        return
     room_id = create_group_webapp_room(
         creator_uid=user.id,
         creator_name=user.full_name,
@@ -4332,7 +4537,7 @@ async def api_premium(request):
         if request.method == "POST":
             b=await request.json(); a=b.get("action")
             if a=="claim":
-                if r.get("freeze"): raise ValueError("Olmos amallari vaqtincha yopilgan")
+                if r.get("freeze") or r.get("reward_freeze"): raise ValueError("Olmos amallari vaqtincha yopilgan")
                 upgrade.claim(stats_data,uid,b.get("key"))
             elif a=="vote" and r.get("flags",{}).get("polls",True): upgrade.vote(stats_data,uid,b.get("key"),b.get("choice"))
             elif a=="referral":
@@ -4453,7 +4658,7 @@ async def api_spectate(request):
         eligible, _, _ = await ensure_player_eligibility(user['id'], group_id=room.get('group_id'))
         if not eligible:
             return web.json_response({'ok':False,'error':'Kirish shartlari bajarilmagan'},status=403)
-        return web.json_response({'ok':True,'room':spectator.view(room)},headers={'Cache-Control':'no-store'})
+        return web.json_response({'ok':True,'room':spectator.live(room,max(0,int((room.get("deadline") or 0)-time.time())))},headers={'Cache-Control':'no-store'})
 
 async def api_museum(request):
     import museum
@@ -4567,6 +4772,9 @@ async def start_web_server():
     app.router.add_post("/api/room/chat", api_room_chat)
     app.router.add_post("/api/room/chat/react", api_room_chat_react)
     app.router.add_post("/api/room/action", api_room_action)
+    app.router.add_get("/api/league",api_league)
+    app.router.add_post("/api/league",api_league)
+    app.router.add_get("/api/room/voice",live_audio.handler(rooms,verify_telegram_init_data))
     app.router.add_post("/api/shop/buy", api_shop_buy)
     app.router.add_post("/api/bonus/claim", api_bonus_claim)
 

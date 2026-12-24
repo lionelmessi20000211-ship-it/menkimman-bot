@@ -1,4 +1,4 @@
-FRAME_KEYS = frozenset(('galaxy','royal','ice','fire','emerald','legend','lightning'))
+FRAME_KEYS = frozenset(('galaxy','royal','ice','fire','emerald','legend','lightning','aurora','eclipse'))
 BANNER_KEYS = frozenset(('midnight','banner_galaxy','banner_royal','banner_ice','banner_fire','banner_emerald'))
 
 def visible_cosmetics(extra):
