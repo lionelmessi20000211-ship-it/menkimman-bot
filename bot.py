@@ -1,5 +1,4 @@
 import league
-import live_audio
 import performance
 import rewards
 import uuid
@@ -1996,7 +1995,7 @@ async def room_advance_turn_unlocked(room_id: str, room: dict):
     room["deadline"] = time.time() + TURN_TIMEOUT
 
     cur_name = room["players"][room_current_uid(room)]["name"]
-    add_room_chat(room, None, "Tizim", f"🎤 Navbat: {cur_name} ({TURN_TIMEOUT}s)", "system")
+    add_room_chat(room, None, "Tizim", f"⏳ Navbat: {cur_name} ({TURN_TIMEOUT}s)", "system")
     room["timer_task"] = asyncio.create_task(room_turn_timer(room_id, turn_seq))
 
 
@@ -4774,7 +4773,6 @@ async def start_web_server():
     app.router.add_post("/api/room/action", api_room_action)
     app.router.add_get("/api/league",api_league)
     app.router.add_post("/api/league",api_league)
-    app.router.add_get("/api/room/voice",live_audio.handler(rooms,verify_telegram_init_data))
     app.router.add_post("/api/shop/buy", api_shop_buy)
     app.router.add_post("/api/bonus/claim", api_bonus_claim)
 

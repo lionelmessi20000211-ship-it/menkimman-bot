@@ -1,4 +1,3 @@
-import asyncio
 import importlib.util
 import json
 import sys
@@ -6,10 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, AsyncMock, patch
-from aiohttp import web, WSMsgType
-from aiohttp.test_utils import TestClient, TestServer
 import league
-import live_audio
 import spectator
 import upgrade
 
@@ -141,27 +137,6 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second['status'],'playing')
         self.assertIsNone(next(p for p in second['players'] if p['is_self'])['role'])
         self.assertFalse(any(p['questions'] for p in second['players']))
-
-    async def test_voice(self):
-        await self.begin(2)
-        app=web.Application()
-        app.router.add_get('/audio',live_audio.handler(self.b.rooms,self.b.verify_telegram_init_data))
-        async with TestClient(TestServer(app)) as client:
-            async def connect(i):
-                s=await client.ws_connect('/audio')
-                await s.send_json(dict(room=self.rid,initData=str(i)))
-                return s
-            a,b,c=[await connect(i) for i in (1,2,3)]
-            self.assertEqual((await c.receive()).type,WSMsgType.CLOSE)
-            for ws in (a,b):
-                self.assertEqual(await ws.receive_str(),'ready')
-            await a.send_bytes(bytes(4096))
-            self.assertEqual(len(await b.receive_bytes(timeout=2)),4104)
-            await self.call(1,'leave')
-            await a.send_bytes(bytes(4096))
-            self.assertEqual((await a.receive(timeout=3)).type,WSMsgType.CLOSE)
-            await b.close()
-
 
 class LeagueTests(unittest.TestCase):
     def test_week(self):

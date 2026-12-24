@@ -24,7 +24,6 @@
 .quoted,#replyBar{border-left:3px solid var(--edge);padding:4px 8px;background:#102135;color:#dff5ff;font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;min-height:25px;text-align:left}
 #voteWho,#typingLine,#delivery{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--edge);padding-inline:6px;flex:none}
 #voteWho{overflow-x:auto;text-overflow:clip;padding:3px;white-space:pre}
-#micBtn[aria-pressed=true]{background:#9a2039!important;color:white}
 @media(prefers-reduced-motion:no-preference){body.live-chat:not(.no-motion) #clock.urgent{animation:warnTime 1s ease infinite alternate}}
 @keyframes warnTime{to{background:#94212a;box-shadow:inset 0 0 14px #ff3f50}}
 @media(prefers-reduced-motion:reduce){.podium .rank0 b{animation:none}}
@@ -780,7 +779,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
             <span class="pill" id="roomTimerPill">⏳ 0s</span>
           </div>
           <div class="timer-track" id="timerTrack"><div class="timer-fill" id="timerFill"></div></div><div id="resultBanner" class="result-banner" hidden></div><div class="muted" id="roomStatusText" style="margin-bottom:10px;"></div>
-          <div class="live-tools"><button id="micBtn" aria-label="Ovozli chat" aria-pressed="false" onclick="toggleVoice()">🎙</button><button onclick="toggleRoles()" id="rolesToggle" aria-controls="myRoleCard" aria-expanded="false" data-mk-text="45">👁 Rollar</button><button onclick="toggleRoomMenu()" id="menuToggle" aria-expanded="false">⋮</button></div><div class="row" id="roomCreatorBtns"></div>
+          <div class="live-tools"><button onclick="toggleRoles()" id="rolesToggle" aria-controls="myRoleCard" aria-expanded="false" data-mk-text="45">👁 Rollar</button><button onclick="toggleRoomMenu()" id="menuToggle" aria-expanded="false">⋮</button></div><div class="row" id="roomCreatorBtns"></div>
         </div>
 
         <section hidden class="card" id="finalStats"></section><div class="card" id="myRoleCard" style="display:none;">
@@ -796,7 +795,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         </div>
 
         <div class="card" id="turnActionCard" style="display:none;">
-          <div id="modes"><button onclick="composeMode('chat')">Xabar</button><button onclick="composeMode('question')">Savol</button><button onclick="composeMode('guess')">Topdim</button></div><button id="guessMode" onclick="changeComposer(!this.parentElement.classList.contains('guessing'),true)">◎　Rolimni topdim</button><div class="card-title" id="turnPrompt">🎤 Sizning navbatingiz!</div><div class="muted" data-mk-text="47">Shu yerga savolingizni yuboring.</div>
+          <div id="modes"><button onclick="composeMode('chat')">Xabar</button><button onclick="composeMode('question')">Savol</button><button onclick="composeMode('guess')">Topdim</button></div><button id="guessMode" onclick="changeComposer(!this.parentElement.classList.contains('guessing'),true)">◎　Rolimni topdim</button><div class="card-title" id="turnPrompt">⏳ Sizning navbatingiz!</div><div class="muted" data-mk-text="47">Shu yerga savolingizni yuboring.</div>
           <div class="row" style="margin-bottom:8px;">
             <input id="questionInput" maxlength="300" enterkeyhint="send" onkeydown="if(event.key==='Enter'&&!event.isComposing&&!event.repeat)submitQuestion()" data-mk-placeholder="33" placeholder="Savolingizni yozing…" style="flex:1;" />
             <button onclick="submitQuestion()" data-mk-text="31">Savol</button>
@@ -1297,7 +1296,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       }
       const roster = document.getElementById("playersList"); const rosterScroll = roster.scrollLeft;
       roster.innerHTML = room.players.map((p,index) => {
-        const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "🎤 Navbati" : "";
+        const tag = p.guessed ? "🏆 Topdi" : p.eliminated ? "🚫 Chiqdi" : p.is_turn ? "⏳ Navbati" : "";
         const secret = p.is_self && room.status === "playing";
         const roleInfo = secret ? (["Maxfiy","Махфий","Скрыто","Hidden"][mkLangs.indexOf(mkLanguage)] || "Maxfiy") : (p.role || "—");
         return `<div class="player-item ${p.is_turn ? "active-turn" : ""}">
@@ -1556,7 +1555,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     }
 
     const ui=id=>document.getElementById(id)
-let quoteId=null,typingAt=0,typingTimer,deliveryTimer,voice=null
+let quoteId=null,typingAt=0,typingTimer,deliveryTimer
 function quote(m){
   quoteId=m?.id??null
   ui('replyBar').hidden=!m
@@ -1598,10 +1597,7 @@ function typing(){
 }
 for(const field of ['chatInput','questionInput','guessInput'])ui(field).addEventListener('input',typing)
 function presence(r,changed){
-  if(changed||r?.status!=='playing'){
-    stopVoice()
-    if(changed){quote();delivery('');typingAt=0}
-  }
+  if(changed){quote();delivery('');typingAt=0}
   clearTimeout(typingTimer)
   const label=ui('typingLine')
   label.textContent=''
@@ -1617,68 +1613,6 @@ function presence(r,changed){
   const voters=r.players.filter(p=>!p.is_turn&&!p.guessed&&!p.eliminated&&!p.left)
   ui('voteWho').textContent=voters.map(p=>(p.voted?'✓ ':'◷ ')+p.name).join('   ·   ')
 }
-function stopVoice(){
-  const v=voice
-  if(!v)return
-  voice=null
-  v.proc?.disconnect();v.src?.disconnect()
-  v.stream?.getTracks().forEach(t=>t.stop())
-  v.socket?.close()
-  v.ctx.close().catch(()=>{})
-  ui('micBtn').textContent='🎙'
-  ui('micBtn').setAttribute('aria-pressed','false')
-}
-async function toggleVoice(){
-  if(voice){stopVoice();return}
-  if(!navigator.mediaDevices?.getUserMedia||!window.WebSocket)return showToast('Mikrofon uchun HTTPS va mos Telegram versiyasi kerak')
-  const rid=currentRoomId
-  let v
-  try{
-    const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000})
-    v=voice={ctx}
-    ui('micBtn').textContent='…'
-    if(ctx.sampleRate!==16000)throw Error('Unsupported sample rate')
-    await ctx.resume()
-    if(v!==voice)return
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
-    if(v!==voice||currentRoomId!==rid){stream.getTracks().forEach(t=>t.stop());return}
-    v.stream=stream
-    const socket=v.socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/room/voice')
-    socket.binaryType='arraybuffer'
-    socket.onopen=()=>socket.send(JSON.stringify({initData,room:rid}))
-    socket.onclose=()=>{if(v===voice){stopVoice();showToast('Ovozli aloqa uzildi. Qayta ulanish uchun 🎙 ni bosing.')}}
-    const times=new Map()
-    socket.onmessage=e=>{
-      if(v!==voice)return
-      if(e.data==='ready'){
-        v.ready=true
-        ui('micBtn').textContent='🎙 ON'
-        ui('micBtn').setAttribute('aria-pressed','true')
-        showToast('Mikrofon yoqildi. O‘chirish uchun 🎙 ni bosing.')
-        return
-      }
-      if(e.data.byteLength!==4104)return
-      const id=new Uint8Array(e.data,0,8).join('.')
-      const src=ctx.createBufferSource()
-      src.buffer=ctx.createBuffer(1,2048,16000)
-      const data=src.buffer.getChannelData(0),input=new Int16Array(e.data,8)
-      for(let i=0;i<input.length;i++)data[i]=input[i]/32768
-      const when=Math.max(ctx.currentTime+.04,times.get(id)||0)
-      if(when-ctx.currentTime>.5)return
-      src.connect(ctx.destination);src.start(when);times.set(id,when+.128)
-    }
-    const proc=v.proc=ctx.createScriptProcessor(2048,1,1)
-    const src=v.src=ctx.createMediaStreamSource(stream)
-    src.connect(proc);proc.connect(ctx.destination)
-    stream.getAudioTracks()[0].onended=()=>{if(v===voice)stopVoice()}
-    proc.onaudioprocess=e=>{
-      if(v!==voice||!v.ready||socket.readyState!==1||socket.bufferedAmount>16384)return
-      socket.send(Int16Array.from(e.inputBuffer.getChannelData(0),x=>32767*Math.min(1,Math.max(-1,x))))
-    }
-  }catch(e){if(v&&v!==voice)return;stopVoice();showToast('Mikrofonga ruxsat va ulanishni tekshiring')}
-}
-window.addEventListener('pagehide',stopVoice)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()})
 function gameLine(el,text,tag='p'){
   const n=document.createElement(tag);n.textContent=text;el.append(n);return n
 }
@@ -1692,7 +1626,7 @@ async function leaveRoomView(){
       if(!d.ok)return showToast(d.error)
     }catch{return showToast('Ulanishni tekshiring va qayta urining')}
   }
-  stopVoice();stopFeed();stateSeq++;currentRoomId='';currentInviteLink='';autoJoinAttemptedRoom=initialRoomParam
+  stopFeed();stateSeq++;currentRoomId='';currentInviteLink='';autoJoinAttemptedRoom=initialRoomParam
   latestState.room=null;renderRoom(null,latestState.user);switchTab('home');safeRefresh()
 }
 async function replay(){
@@ -2017,7 +1951,7 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     const watchBody=document.createElement('div');watchBody.id='watchLive';
     function stopWatch(){watchGeneration++;clearInterval(watchTimer);watchTimer=null;watchBody.replaceChildren()}
     premiumButton(watchPanel,'👁 O‘yinni kuzatish',()=>{const code=(ui('joinRoomInput').value.trim()||prompt('Xona kodi'))?.trim().toUpperCase();if(!code||! /^[A-Z0-9]{6}$/.test(code))return;stopWatch();const generation=watchGeneration;let busy=false;async function update(){if(busy||generation!==watchGeneration)return;busy=true;try{const d=await apiGet('/api/spectate?room='+encodeURIComponent(code));if(generation!==watchGeneration)return;if(!d.ok){stopWatch();showToast(d.error||'Xona topilmadi');return}watchBody.replaceChildren();const line=t=>{const p=document.createElement('p');p.textContent=t;watchBody.append(p)};line('👁 Tomoshabin · '+code+' · '+(d.room.status==='finished'?'Yakunlandi':'Davom etmoqda'));line(d.room.stage+' · '+d.room.seconds+' s')
-        for(const p of d.room.players)line(p.name+(p.guessed?' 🏆':p.out?' · chiqdi':p.turn?' 🎤':p.voted?' ✓':''))
+        for(const p of d.room.players)line(p.name+(p.guessed?' 🏆':p.out?' · chiqdi':p.turn?' ⏳':p.voted?' ✓':''))
         for(const m of d.room.chat.slice(-6))line(m.text);if(d.room.status==='finished')clearInterval(watchTimer)}catch(e){if(generation===watchGeneration)showToast('Ulanish xatosi')}finally{busy=false}}watchTimer=setInterval(update,4000);update()});premiumButton(watchPanel,'Kuzatishni to‘xtatish',stopWatch);watchPanel.append(watchBody);
     const museumPanel=document.createElement('div');museumPanel.className='card';document.getElementById('tab-profile').append(museumPanel);
     const museumBody=document.createElement('div');const museumYear=document.createElement('input');museumYear.type='number';museumYear.min=2000;museumYear.max=2100;museumYear.value=new Date().getFullYear();
@@ -2051,7 +1985,7 @@ const backupOwnerBase=showOwner;
 showOwner=async function(){await backupOwnerBase();const panel=document.getElementById('ownerControl');if(!panel)return;const target=ownerToolSection(panel,'💾 Zaxiralar');premiumButton(target,'Zaxiralarni ko‘rish',async()=>{try{const d=await apiGet('/api/backups');if(!d.ok)throw Error();const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=d.backups.map(b=>b.name+' — '+(b.valid?'Tekshirildi':'Buzilgan')+' — '+b.bytes+' B').join('\n')||'Zaxira hali mavjud emas';target.querySelector('pre')?.remove();target.append(pre);}catch(e){alert('Zaxiralarni yuklashda xato');}});};
 
 const sandboxOwnerBase=showOwner;
-showOwner=async function(){await sandboxOwnerBase();const panel=document.getElementById('ownerControl');if(!panel)return;const target=ownerToolSection(panel,'🧪 Sinov muhiti');premiumButton(target,'Sinovni ochish',async()=>{target.querySelector('.sandbox-controls')?.remove();const box=document.createElement('div');box.className='sandbox-controls';target.append(box);const output=document.createElement('div');output.className='chat-box';output.setAttribute('aria-live','polite');box.append(output);let busy=false;async function run(action,text){if(busy)return;busy=true;try{const d=action?await apiPost('/api/sandbox',{action,text}):await apiGet('/api/sandbox');if(!d.ok)throw Error();output.replaceChildren();const header=document.createElement('div');header.className='chat-meta';header.textContent='🧪 Virtual sinov · '+d.status+' · '+d.phase+' · '+d.seconds+'s · ovoz '+d.votes+' · timeout '+d.missed;output.append(header);for(const [i,p] of d.players.entries()){const player=document.createElement('div');player.className='chat-msg';player.textContent=(d.status==='playing'&&i===d.turn?'🎤 ':'👤 ')+p.name+' · 💎 '+p.diamonds;output.append(player);}for(const m of d.messages){const msg=document.createElement('div');msg.className='chat-msg system';msg.textContent=m;output.append(msg);}output.scrollTop=output.scrollHeight;}catch(e){showToast('Sinov amali bajarilmadi')}finally{busy=false;}}const draft=document.createElement('input');draft.type='text';draft.maxLength=300;draft.placeholder='Sinov xabari yoki savoli';box.append(draft);for(const [a,t] of [['chat','Chatga yuborish'],['question','Savol yuborish']])premiumButton(box,t,async()=>{const value=draft.value.trim();if(value)await run(a,value);});premiumButton(box,'Holatni yangilash',()=>run());for(const [a,t] of [['reset','Yangi sinov'],['join','Virtual o‘yinchi'],['leave','Virtual o‘yinchini chiqarish'],['start','Testni boshlash'],['cancel','Testni bekor qilish'],['expire','5 daqiqani o‘tkazish'],['question','Test savol'],['ask_vote','Ovoz berishni boshlash'],['vote_yes','Ha ovozi'],['vote_no','Yo‘q ovozi'],['timeout','Taymerni tugatish'],['win','Test g‘alaba']])premiumButton(box,t,()=>run(a));await run();});};
+showOwner=async function(){await sandboxOwnerBase();const panel=document.getElementById('ownerControl');if(!panel)return;const target=ownerToolSection(panel,'🧪 Sinov muhiti');premiumButton(target,'Sinovni ochish',async()=>{target.querySelector('.sandbox-controls')?.remove();const box=document.createElement('div');box.className='sandbox-controls';target.append(box);const output=document.createElement('div');output.className='chat-box';output.setAttribute('aria-live','polite');box.append(output);let busy=false;async function run(action,text){if(busy)return;busy=true;try{const d=action?await apiPost('/api/sandbox',{action,text}):await apiGet('/api/sandbox');if(!d.ok)throw Error();output.replaceChildren();const header=document.createElement('div');header.className='chat-meta';header.textContent='🧪 Virtual sinov · '+d.status+' · '+d.phase+' · '+d.seconds+'s · ovoz '+d.votes+' · timeout '+d.missed;output.append(header);for(const [i,p] of d.players.entries()){const player=document.createElement('div');player.className='chat-msg';player.textContent=(d.status==='playing'&&i===d.turn?'⏳ ':'👤 ')+p.name+' · 💎 '+p.diamonds;output.append(player);}for(const m of d.messages){const msg=document.createElement('div');msg.className='chat-msg system';msg.textContent=m;output.append(msg);}output.scrollTop=output.scrollHeight;}catch(e){showToast('Sinov amali bajarilmadi')}finally{busy=false;}}const draft=document.createElement('input');draft.type='text';draft.maxLength=300;draft.placeholder='Sinov xabari yoki savoli';box.append(draft);for(const [a,t] of [['chat','Chatga yuborish'],['question','Savol yuborish']])premiumButton(box,t,async()=>{const value=draft.value.trim();if(value)await run(a,value);});premiumButton(box,'Holatni yangilash',()=>run());for(const [a,t] of [['reset','Yangi sinov'],['join','Virtual o‘yinchi'],['leave','Virtual o‘yinchini chiqarish'],['start','Testni boshlash'],['cancel','Testni bekor qilish'],['expire','5 daqiqani o‘tkazish'],['question','Test savol'],['ask_vote','Ovoz berishni boshlash'],['vote_yes','Ha ovozi'],['vote_no','Yo‘q ovozi'],['timeout','Taymerni tugatish'],['win','Test g‘alaba']])premiumButton(box,t,()=>run(a));await run();});};
 const mkDynamic = {"O‘yin davom etmoqda!": ["O‘yin davom etmoqda!", "Ўйин давом этмоқда!", "Игра продолжается!", "Game in progress!"], "Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.": ["Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.", "Хона бекор қилинди: 5 дақиқада камида 2 ўйинчи йиғилмади.", "Комната отменена: за 5 минут не набралось 2 игроков.", "Room cancelled: fewer than 2 players joined in 5 minutes."], "O‘yin yakunlandi.": ["O‘yin yakunlandi.", "Ўйин якунланди.", "Игра завершена.", "Game ended."], "🏆 G‘alaba!": ["🏆 G‘alaba!", "🏆 Ғалаба!", "🏆 Победа!", "🏆 Victory!"], "🏁 O‘yin yakunlandi": ["🏁 O‘yin yakunlandi", "🏁 Ўйин якунланди", "🏁 Игра завершена", "🏁 Game ended"], "⏸ Kutish": ["⏸ Kutish", "⏸ Кутиш", "⏸ Ожидание", "⏸ Waiting"], "💡 Sirli Maslahat": ["💡 Sirli Maslahat", "💡 Сирли маслаҳат", "💡 Подсказка", "💡 Secret hint"], "🔄 Rolni almashtirish": ["🔄 Rolni almashtirish", "🔄 Ролни алмаштириш", "🔄 Смена роли", "🔄 Change role"], "⚡ 2x Mukofot": ["⚡ 2x Mukofot", "⚡ 2x Мукофот", "⚡ Двойная награда", "⚡ Double reward"], "Faollashtirish": ["Faollashtirish", "Фаоллаштириш", "Активировать", "Activate"], "✅ Obuna bonusi olingan": ["✅ Obuna bonusi olingan", "✅ Обуна бонуси олинган", "✅ Бонус за подписку получен", "✅ Subscription bonus claimed"], "🎁 Obuna bonusi mavjud (+50 💎)": ["🎁 Obuna bonusi mavjud (+50 💎)", "🎁 Обуна бонуси мавжуд (+50 💎)", "🎁 Бонус за подписку доступен (+50 💎)", "🎁 Subscription bonus available (+50 💎)"], "🎁 Kunlik bonus mavjud (+20 💎)": ["🎁 Kunlik bonus mavjud (+20 💎)", "🎁 Кунлик бонус мавжуд (+20 💎)", "🎁 Ежедневный бонус доступен (+20 💎)", "🎁 Daily bonus available (+20 💎)"], "🕵️ Sizning maxfiy rolingiz": ["🕵️ Sizning maxfiy rolingiz", "🕵️ Сизнинг махфий ролингиз", "🕵️ Ваша тайная роль", "🕵️ Your secret role"], "O‘z rolingizni faqat qolganlar ko‘radi.": ["O‘z rolingizni faqat qolganlar ko‘radi.", "Ўз ролингизни фақат қолганлар кўради.", "Вашу роль видят только другие игроки.", "Only other players can see your role."], "Barcha o‘yinchilarning rollari:": ["Barcha o‘yinchilarning rollari:", "Барча ўйинчиларнинг роллари:", "Роли всех игроков:", "All player roles:"], "🏁 O‘yin yakunlandi — rollar ochildi": ["🏁 O‘yin yakunlandi — rollar ochildi", "🏁 Ўйин якунланди — роллар очилди", "🏁 Игра завершена — роли раскрыты", "🏁 Game ended — roles revealed"], "Sizning rolingiz:": ["Sizning rolingiz:", "Сизнинг ролингиз:", "Ваша роль:", "Your role:"], "Boshqa o‘yinchilarning rollari hali ko‘rinmaydi.": ["Boshqa o‘yinchilarning rollari hali ko‘rinmaydi.", "Бошқа ўйинчиларнинг роллари ҳали кўринмайди.", "Роли других игроков пока не видны.", "Other players’ roles are not visible yet."]};
 function mkT(key){return mkDynamic[key]?.[mkLangs.indexOf(mkLanguage)] || key;}
 const mkTranslations = [["Asosiy", "Асосий", "Главная", "Home"], ["Reyting", "Рейтинг", "Рейтинг", "Leaderboard"], ["O‘ynash", "Ўйнаш", "Играть", "Play"], ["Do‘kon", "Дўкон", "Магазин", "Shop"], ["Profil", "Профил", "Профиль", "Profile"], ["Sozlamalar", "Созламалар", "Настройки", "Settings"], ["O‘yin ovozlari", "Ўйин овозлари", "Звуки игры", "Game sounds"], ["Fon musiqasi", "Фон мусиқаси", "Фоновая музыка", "Background music"], ["Xabar ovozlari", "Хабар овозлари", "Звуки сообщений", "Message sounds"], ["Navbat signali", "Навбат сигнали", "Сигнал хода", "Turn alert"], ["G‘alaba musiqasi", "Ғалаба мусиқаси", "Музыка победы", "Victory music"], ["Taymer ovozi", "Таймер овози", "Звук таймера", "Timer sound"], ["Vibratsiya", "Вибрация", "Вибрация", "Vibration"], ["Animatsiyalar", "Анимациялар", "Анимации", "Animations"], ["Faqat navbat signali", "Фақат навбат сигнали", "Только сигнал хода", "Turn alerts only"], ["Ovoz balandligi", "Овоз баландлиги", "Громкость", "Volume"], ["Mavzu", "Мавзу", "Тема", "Theme"], ["Kunduzgi", "Кундузги", "Светлая", "Light"], ["Tungi", "Тунги", "Тёмная", "Dark"], ["Ovozni sinash", "Овозни синаш", "Проверить звук", "Test sound"], ["Tiklash", "Тиклаш", "Сбросить", "Reset"], ["Tezkor bo‘limlar", "Тезкор бўлимлар", "Быстрый доступ", "Quick access"], ["Fikr bildirish", "Фикр билдириш", "Обратная связь", "Feedback"], ["Xonaga qo‘shilish", "Хонага қўшилиш", "Войти в комнату", "Join room"], ["Yangi o‘yin", "Янги ўйин", "Новая игра", "New game"], ["Rejim", "Режим", "Режим", "Mode"], ["Jinsingiz", "Жинсингиз", "Ваш пол", "Gender"], ["Xona dizayni", "Хона дизайни", "Дизайн комнаты", "Room theme"], ["Standart", "Стандарт", "Стандарт", "Default"], ["Qo‘shilish", "Қўшилиш", "Войти", "Join"], ["Xona", "Хона", "Комната", "Room"], ["Savol", "Савол", "Вопрос", "Question"], ["Yuborish", "Юбориш", "Отправить", "Send"], ["Savolingizni yozing…", "Саволингизни ёзинг…", "Введите вопрос…", "Enter your question…"], ["Rolingizni taxmin qiling…", "Ролингизни тахмин қилинг…", "Угадайте свою роль…", "Guess your role…"], ["Xabar yozing…", "Хабар ёзинг…", "Введите сообщение…", "Type a message…"], ["Xona kodi (masalan: A1B2C3)", "Хона коди (масалан: A1B2C3)", "Код комнаты (например: A1B2C3)", "Room code (e.g. A1B2C3)"], ["👥 Ishtirokchilar", "👥 Иштирокчилар", "👥 Участники", "👥 Players"], ["💬 Xona chati", "💬 Хона чати", "💬 Чат комнаты", "💬 Room chat"], ["👤 Profilim", "👤 Профилим", "👤 Мой профиль", "👤 My profile"], ["🏆 Reyting (TOP-10)", "🏆 Рейтинг (TOP-10)", "🏆 Рейтинг (ТОП-10)", "🏆 Leaderboard (TOP-10)"], ["🎮 O‘yinga qaytish", "🎮 Ўйинга қайтиш", "🎮 Вернуться в игру", "🎮 Return to game"], ["🛒 Olmos Do‘koni", "🛒 Олмос дўкони", "🛒 Магазин алмазов", "🛒 Diamond shop"], ["🎁 Bonuslar", "🎁 Бонуслар", "🎁 Бонусы", "🎁 Bonuses"], ["🗳 Ovoz berish", "🗳 Овоз бериш", "🗳 Голосование", "🗳 Vote"], ["👁 Rollar", "👁 Роллар", "👁 Роли", "👁 Roles"], ["💡 Topdim", "💡 Топдим", "💡 Угадал", "💡 Guess"], ["Shu yerga savolingizni yuboring.", "Шу ерга саволингизни юборинг.", "Отправьте вопрос сюда.", "Send your question here."]];

@@ -2,35 +2,14 @@
 
 ## Server
 
-Python va aiohttp uchun mavjud requirements.txt yetarli. Yangilanishda bot.py, index.html, live_audio.py, league.py, spectator.py va cosmetics.py birga olinadi. Audio fayllarini almashtirish shart emas.
+Python va aiohttp uchun mavjud requirements.txt yetarli. Yangilanishda bot.py, index.html, league.py, spectator.py va cosmetics.py birga olinadi. Audio fayllarini almashtirish shart emas.
 
 ```bash
 cd ~/menkimman-bot &&
 git pull --ff-only origin main &&
-python3 -m py_compile bot.py league.py live_audio.py spectator.py cosmetics.py &&
+python3 -m py_compile bot.py league.py spectator.py cosmetics.py &&
 systemctl restart menkimman &&
 systemctl is-active menkimman
-```
-
-## Mikrofon
-
-Ikkala o‘yinchi ham 🎙 tugmasini bosadi va Telegram ichida mikrofon ruxsatini beradi. Tugma yana bosilsa, sahifa yashirilsa yoki raund tugasa mikrofon uziladi. Tomoshabinlar ovozli xonaga ulanmaydi. Ovoz 16 kHz mono PCM ko‘rinishida serverdan o‘tadi. Server audio yozuv saqlamaydi. Har bir suhbatdosh uchun taxminan 32 KB/s ovoz oqimi bor. Kichik xonalarda tekshiring.
-
-HTTPS va WebSocket uchun /api/room/voice yo‘li aiohttp serveriga borishi kerak. Mikrofon tez uzilsa, avval proksida WebSocket so‘rovi 101 javob olayotganini tekshiring. Nginx ishlatilsa, quyidagi misolni amaldagi server bo‘limiga moslang. Port o‘zgargan bo‘lsa mavjud proxy_pass manzilidan foydalaning. Mavjud location bilan takrorlamang.
-
-```nginx
-location = /api/room/voice {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-    proxy_read_timeout 75s;
-}
-```
-
-```bash
-nginx -t && systemctl reload nginx
 ```
 
 ## Qabul sinovi
