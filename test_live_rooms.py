@@ -15,13 +15,14 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         spec=importlib.util.spec_from_file_location("room_test_instance",Path(__file__).with_name("bot.py"))
         b=self.b=importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules,{key:MagicMock() for key in ('aiogram','aiogram.types','aiogram.filters')}),patch('builtins.open',side_effect=FileNotFoundError):
+            sys.modules["aiogram"].Dispatcher.return_value.callback_query.side_effect = lambda *a,**kw: lambda fn: fn
             spec.loader.exec_module(b)
         b.save_stats=MagicMock()
         b.record_user=MagicMock()
         b.verify_telegram_init_data=lambda s: dict(id=int(s),full_name='P'+s,username='')
         b.ensure_player_eligibility=AsyncMock(return_value=(True,True,{}))
         b.bot.get_me=AsyncMock(return_value=MagicMock(username='test'))
-        self.rid=b.create_group_webapp_room(1,'P1','',None,'Test')
+        self.rid=b.create_group_webapp_room(1,'P1','',None,'Test',gender='male')
         self.r=b.rooms[self.rid]
 
     async def asyncTearDown(self):
@@ -41,28 +42,91 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
 
     async def begin(self,n=3):
         for i in range(2,n+1):
-            await self.call(i,'join')
+            await self.call(i,'join',gender='male')
         await self.call(1,'start')
         return self.r['order']
 
+    async def test_explicit_gender(self):
+        await self.call(2,'join',expect=False)
+        await self.call(2,'join',expect=False,gender='other')
+        await self.call(2,'create',expect=False)
+        self.assertNotIn(2,self.r['players'])
+        await self.call(2,'join',gender='female')
+        await self.call(2,'join',gender='male')
+        self.assertEqual(self.r['players'][2]['gender'],'female')
+        await self.call(3,'set_gender',expect=False,gender='male')
+        await self.call(2,'set_gender',expect=False,gender='invalid')
+        await self.call(2,'set_gender',gender='male')
+        self.assertEqual(self.r['players'][2]['gender'],'male')
+        await self.call(1,'set_gender',gender='female')
+        await self.call(1,'start')
+        await self.call(1,'set_gender',expect=False,gender='male')
+        await self.call(1,'join')
+        self.assertEqual(self.r['players'][1]['gender'],'female')
+        await self.call(1,'end_room')
+        await self.call(2,'rematch')
+        r=await self.call(1,'rematch')
+        self.assertEqual({p['uid']:p['gender'] for p in r['players']},{1:'female',2:'male'})
+
+    def callback(self,user,action):
+        cb=MagicMock()
+        cb.answer=AsyncMock()
+        cb.message.edit_text=AsyncMock()
+        cb.message.chat.id=-100
+        cb.message.chat.title='Sinov'
+        cb.from_user.id=user
+        cb.from_user.username='test'
+        cb.from_user.full_name='Ali'
+        cb.data=action
+        return cb
+
+    async def test_group_creator_choice(self):
+        b=self.b
+        b.is_group_admin=AsyncMock(return_value=True)
+        for handler,action in [(b.on_webapp_mode,'webapp_mode:random'),(b.on_webapp_pool,'webapp_pool:movies')]:
+            cb=self.callback(3,action)
+            await handler(cb)
+            cb.message.edit_text.assert_awaited_once()
+            self.assertFalse(b.active_room(3))
+        await b.on_creator_gender(self.callback(4,'web_gender:3:movies:female'))
+        self.assertFalse(b.active_room(4))
+        await b.on_creator_gender(self.callback(3,'web_gender:3:movies:female'))
+        r=b.rooms[b.active_room(3)]
+        self.assertEqual(r['mode'],'movies')
+        self.assertEqual(r['players'][3]['gender'],'female')
+
+    async def test_classic_lobby(self):
+        b=self.b
+        b.check_bot_in_group=AsyncMock(return_value=True)
+        b.has_started_bot=lambda uid: True
+        b.check_channel_subscribed=AsyncMock(return_value=True)
+        b.bot.send_message=AsyncMock()
+        b.games[-100]={'players':{},'status':'lobby','mode':'random'}
+        await b.on_join(self.callback(2,'join_game:male'))
+        await b.on_join(self.callback(2,'join_game:female'))
+        b.games[-100]['status']='playing'
+        await b.on_join(self.callback(2,'join_game:male'))
+        b.bot.send_message.assert_awaited_once()
+        self.assertEqual(b.games[-100]['players'][2]['gender'],'female')
+
     async def test_cancel(self):
-        await self.call(2,'join')
+        await self.call(2,'join',gender='male')
         await self.call(2,'end_room',expect=False)
         await self.call(1,'end_room')
         self.assertEqual(self.r['status'],'cancelled')
         self.assertFalse(self.b.active_room(2))
 
     async def test_exclusive(self):
-        rid=self.b.create_group_webapp_room(3,'P3','',None,'X')
-        await self.call(1,'join',rid,False)
+        rid=self.b.create_group_webapp_room(3,'P3','',None,'X',gender='male')
+        await self.call(1,'join',rid,False,gender='male')
         await self.call(1,'create',expect=False)
-        await self.call(2,'join')
+        await self.call(2,'join',gender='male')
         await self.call(1,'leave')
         self.assertEqual(self.r['creator_id'],2)
-        await self.call(1,'join',rid)
+        await self.call(1,'join',rid,gender='male')
 
     async def test_owner_disconnect_grace(self):
-        await self.call(2,'join')
+        await self.call(2,'join',gender='male')
         with patch.object(self.b.time,'time',side_effect=[100,189,191,191]):
             self.b.track_owner(self.r,1)
             self.b.track_owner(self.r,2)

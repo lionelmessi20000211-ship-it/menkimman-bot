@@ -1710,10 +1710,9 @@ async def rematch(old, uid):
         return reject("Avval faol xonadan chiqing")
     p = old["players"][uid]
     if rid not in rooms or rooms[rid]["status"]=="cancelled":
-        rid = create_group_webapp_room(uid,p["name"],p.get("username",""),old.get("group_id"),old.get("group_title") or "Revansh",old["mode"])
+        rid = create_group_webapp_room(uid,p["name"],p.get("username",""),old.get("group_id"),old.get("group_title") or "Revansh",old["mode"],gender=p["gender"])
         old["next_room"]=rid
         rooms[rid]["theme"]=old.get("theme","default")
-        rooms[rid]["players"][uid]["gender"]=p.get("gender","male")
         rooms[rid]["rematch_ids"]=[i for i in old["order"] if member(old,i)]
         notify_room(old)
     async with get_room_lock(rid):
@@ -1723,7 +1722,7 @@ async def rematch(old, uid):
         if not member(new,uid):
             if new["status"]!="lobby":
                 return reject("Revansh allaqachon boshlangan")
-            new["players"][uid] = dict(name=p["name"], username=p.get("username",""),gender=p.get("gender","male"),role="",desc="",hint=None,points=0)
+            new["players"][uid] = dict(name=p["name"], username=p.get("username",""),gender=p["gender"],role="",desc="",hint=None,points=0)
             new["order"].append(uid)
             add_room_chat(new,None,"Tizim",p["name"]+" revanshga qo‘shildi","system")
         if new["status"]=="lobby" and all(i in new["players"] for i in new["rematch_ids"]):
@@ -1757,7 +1756,10 @@ def create_group_webapp_room(
     group_id: int,
     group_title: str,
     mode: str = "random",
+    *, gender: str,
 ) -> str:
+    if gender not in ("male","female"):
+        raise ValueError("Jinsingizni tanlang")
     room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
     while room_id in rooms:
         room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
@@ -1774,7 +1776,7 @@ def create_group_webapp_room(
             creator_uid: {
                 "name": creator_name,
                 "username": creator_username,
-                "gender": "male",
+                "gender": gender,
                 "role": "",
                 "desc": "",
                 "hint": None,
@@ -2291,10 +2293,13 @@ async def api_state(request: web.Request) -> web.Response:
         })
 
     room_payload = None
+    invite_status = "missing"
     if not room_id:
         room_id = active_room(uid)
     if room_id and room_id in rooms:
         async with get_room_lock(room_id):
+            if room_id in rooms:
+                invite_status = rooms[room_id]["status"]
             if room_id in rooms and member(rooms[room_id],uid):
                 track_owner(rooms[room_id],uid)
                 room_payload = serialize_room_for_user(rooms[room_id], uid)
@@ -2336,6 +2341,7 @@ async def api_state(request: web.Request) -> web.Response:
         "top": top_list,
         "bot_username": reqs.get("bot_username", ""),
         "room": room_payload,
+        "invite_status": invite_status,
         "event_appearance": upgrade.event_appearance(stats_data),
     })
 
@@ -2362,7 +2368,9 @@ async def api_room_create(request: web.Request) -> web.Response:
     mode = body.get("mode", "random")
     if mode not in MODE_POOLS:
         mode = "random"
-    gender = "female" if body.get("gender") == "female" else "male"
+    gender = body.get("gender")
+    if gender not in ("male","female"):
+        return reject("Jinsingizni tanlang")
 
     room_id = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
     while room_id in rooms:
@@ -2449,7 +2457,7 @@ async def api_room_join(request: web.Request) -> web.Response:
         if not eligible:
             return web.json_response({"ok": False, "error": "Kirish shartlari bajarilmagan.", "requirements": reqs}, status=403)
 
-        gender = "female" if body.get("gender") == "female" else "male"
+        gender = body.get("gender")
         if active_room(uid) and active_room(uid)!=room_id:
             return web.json_response({"ok":False,"error":"Avval faol xonadan chiqing","active":active_room(uid)},status=409)
         if room.get("rematch_ids") and uid not in room["rematch_ids"]:
@@ -2459,6 +2467,8 @@ async def api_room_join(request: web.Request) -> web.Response:
         if uid not in room["players"]:
             if room["status"] != "lobby":
                 return web.json_response({"ok": False, "error": "O‘yin allaqachon boshlangan."}, status=400)
+            if gender not in ("male","female"):
+                return reject("Jinsingizni tanlang")
             room["players"][uid] = {
                 "name": user["full_name"],
                 "username": user["username"],
@@ -2660,6 +2670,16 @@ async def api_room_action(request: web.Request) -> web.Response:
             return reject("Siz bu xonada emassiz")
         if action!="leave" and uid==room["creator_id"]:
             track_owner(room,uid)
+        if action == "set_gender":
+            gender = body.get("gender")
+            if room["status"] != "lobby":
+                return reject("Tanlovni faqat o‘yin boshlanguncha o‘zgartirish mumkin")
+            if gender not in ("male","female"):
+                return reject("Jinsingizni tanlang")
+            if room["players"][uid]["gender"] != gender:
+                room["players"][uid]["gender"] = gender
+                notify_room(room)
+            return web.json_response({"ok":True,"room":serialize_room_for_user(room,uid)})
         if action == "rematch":
             return await rematch(room,uid)
         if action == "leave":
@@ -3809,7 +3829,34 @@ async def on_ng_choice_webapp(callback: CallbackQuery):
     await callback.answer()
 
 
-async def create_group_webapp_room_message(callback: CallbackQuery, mode: str):
+async def ask_creator_gender(callback: CallbackQuery, mode: str):
+    user = callback.from_user
+    if active_room(user.id):
+        return await callback.answer("Avval faol xonadan chiqing", show_alert=True)
+    prefix = f"web_gender:{user.id}:{mode}:"
+    keys = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="👨 O‘g‘il bola", callback_data=prefix+"male"),
+        InlineKeyboardButton(text="👩 Qiz bola", callback_data=prefix+"female"),
+    ]])
+    await callback.message.edit_text(
+        f"🎭 {esc(MODE_POOLS[mode][0])}\n{mention(user.id,user.full_name)}, xonani yaratish uchun jinsingizni tanlang.",
+        reply_markup=keys, parse_mode="HTML")
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("web_gender:"))
+async def on_creator_gender(callback: CallbackQuery):
+    if not callback.message or not callback.from_user:
+        return
+    parts = callback.data.split(":")
+    if len(parts)!=4 or parts[2] not in MODE_POOLS or parts[3] not in ("male","female"):
+        return await callback.answer("Tanlov xato",show_alert=True)
+    if parts[1]!=str(callback.from_user.id) or not await is_group_admin(callback.message.chat.id,callback.from_user.id):
+        return await callback.answer("Faqat rejimni tanlagan admin javob bera oladi",show_alert=True)
+    await create_group_webapp_room_message(callback,parts[2],parts[3])
+
+
+async def create_group_webapp_room_message(callback: CallbackQuery, mode: str, gender: str):
     if upgrade.root(stats_data).get("maintenance"):
         await callback.answer("Texnik tanaffus", show_alert=True)
         return
@@ -3827,8 +3874,9 @@ async def create_group_webapp_room_message(callback: CallbackQuery, mode: str):
         creator_username=user.username or "",
         group_id=chat_id,
         group_title=group_title,
-        mode=mode,
+        mode=mode, gender=gender,
     )
+    await callback.answer("Xona yaratildi!")
     app_url = webapp_url_with_params(room_id=room_id, group_id=chat_id)
     me = await bot.get_me()
     bot_username = me.username or ""
@@ -3870,8 +3918,7 @@ async def on_webapp_mode(callback: CallbackQuery):
     if mode not in MODE_POOLS:
         await callback.answer("Noto‘g‘ri o‘yin turi.", show_alert=True)
         return
-    await create_group_webapp_room_message(callback, mode)
-    await callback.answer("O‘yin turi tanlandi!")
+    await ask_creator_gender(callback, mode)
 
 
 @dp.callback_query(F.data.startswith("webapp_pool:"))
@@ -3885,8 +3932,7 @@ async def on_webapp_pool(callback: CallbackQuery):
     if mode not in MODE_POOLS:
         await callback.answer("Noto‘g‘ri mavzu.", show_alert=True)
         return
-    await create_group_webapp_room_message(callback, mode)
-    await callback.answer("Mavzu tanlandi!")
+    await ask_creator_gender(callback, mode)
 
 
 @dp.callback_query(F.data.startswith("select_mode:"))
@@ -4040,7 +4086,9 @@ async def on_join(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     user = callback.from_user
     record_user(user.id, user.full_name, user.username)
-    gender = callback.data.split(":")[1]
+    gender = callback.data.split(":",1)[1]
+    if gender not in ("male","female"):
+        return await callback.answer("Jinsingizni tanlang", show_alert=True)
     game = games.get(chat_id)
 
     if not game or game["status"] != "lobby":
@@ -4059,40 +4107,44 @@ async def on_join(callback: CallbackQuery):
         await callback.answer("Avval @menkimman1oyini kanaliga obuna bo‘ling!", show_alert=True)
         return
 
-    if user.id in game["players"]:
-        await callback.answer("Siz allaqachon o‘yindasiz!")
-        return
-
-    try:
-        await bot.send_message(
-            user.id,
-            bot_locale.game_message(stats_data, user.id, "joined", group=esc(callback.message.chat.title or 'Guruh')),
-            parse_mode="HTML"
-        )
-    except Exception:
-        await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
-        return
-
     if games.get(chat_id) is not game or game.get("status") != "lobby":
-        await callback.answer("Lobbi yopildi.", show_alert=True)
-        return
-    if user.id in game["players"]:
-        await callback.answer("Siz allaqachon o‘yindasiz!")
-        return
-    game["players"][user.id] = {
-        "name": user.full_name,
-        "username": user.username or "",
-        "gender": gender,
-        "role": "",
-        "desc": "",
-        "guessed": False,
-        "eliminated": False,
-        "missed_turns": 0,
-        "points": 0,
-        "trophies_delta": 0,
-        "diamonds_delta": 0,
-        "settled": False,
-    }
+        return await callback.answer("Lobbi yopildi.",show_alert=True)
+    changing = user.id in game["players"]
+    if changing:
+        if game["players"][user.id]["gender"] == gender:
+            return await callback.answer("Siz allaqachon o‘yindasiz!")
+        game["players"][user.id]["gender"] = gender
+    else:
+        try:
+            await bot.send_message(
+                user.id,
+                bot_locale.game_message(stats_data, user.id, "joined", group=esc(callback.message.chat.title or 'Guruh')),
+                parse_mode="HTML"
+            )
+        except Exception:
+            await callback.answer("Avval botga shaxsiy chatda /start bosing!", show_alert=True)
+            return
+
+        if games.get(chat_id) is not game or game.get("status") != "lobby":
+            await callback.answer("Lobbi yopildi.", show_alert=True)
+            return
+        if user.id in game["players"]:
+            await callback.answer("Siz allaqachon o‘yindasiz!")
+            return
+        game["players"][user.id] = {
+            "name": user.full_name,
+            "username": user.username or "",
+            "gender": gender,
+            "role": "",
+            "desc": "",
+            "guessed": False,
+            "eliminated": False,
+            "missed_turns": 0,
+            "points": 0,
+            "trophies_delta": 0,
+            "diamonds_delta": 0,
+            "settled": False,
+        }
     names = "\n".join(
         f"• {esc(p['name'])} ({'👨' if p['gender'] == 'male' else '👩'})"
         for p in game["players"].values()
@@ -4108,7 +4160,7 @@ async def on_join(callback: CallbackQuery):
         reply_markup=join_kb(),
         parse_mode="HTML"
     )
-    await callback.answer("Qo‘shildingiz!")
+    await callback.answer("Tanlov yangilandi!" if changing else "Qo‘shildingiz!")
 
 
 @dp.message(Command("startgame"))
