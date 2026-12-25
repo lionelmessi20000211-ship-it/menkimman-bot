@@ -854,8 +854,8 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
         <div class="card-title">🎁 Bepul Olmos Markazi</div>
         <div id="bonusStatusText" class="muted" style="margin-bottom:12px;"></div>
         <div class="row" style="margin-bottom:10px;">
-          <a href="https://t.me/menkimman1oyini" target="_blank"><button class="secondary">📢 Kanalga o‘tish</button></a>
-          <a href="https://t.me/menkimmanofficial" target="_blank"><button class="secondary">👥 Guruhga o‘tish</button></a>
+          <button type="button" class="secondary" onclick="openMembershipLink('https://t.me/menkimman1oyini')">📢 Kanalga o‘tish</button>
+          <button type="button" class="secondary" onclick="openMembershipLink('https://t.me/menkimmanofficial')">👥 Guruhga o‘tish</button>
         </div>
         <div class="grid-2">
           <button class="success" onclick="claimBonus('sub')">✅ Obuna bonusi</button>
@@ -1090,6 +1090,34 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
     window.addEventListener('pagehide',stopFeed);
 
 
+    function openMembershipLink(url) {
+      if (!/^https:\/\/t\.me\/[a-z0-9_]+(?:\?start=1)?$/i.test(url)) return;
+      try {
+        if (typeof tg?.openTelegramLink === 'function') {
+          tg.openTelegramLink(url);
+          return;
+        }
+      } catch (_) { /* Older clients can still follow the HTTPS link. */ }
+      window.location.assign(url);
+    }
+
+    function renderMembershipActions(act, reqs) {
+      const channel = reqs.channel_url || 'https://t.me/menkimman1oyini';
+      const bot = reqs.bot_username;
+      const key = JSON.stringify([channel, bot, reqs.started_bot, reqs.subscribed_channel]);
+      // Keep the same tap targets while background polling refreshes the page.
+      if (act.dataset.links === key) return;
+      act.replaceChildren();
+      if (!reqs.subscribed_channel) {
+        premiumButton(act, '📢 Kanalga o‘tish', () => openMembershipLink(channel));
+      }
+      if (!reqs.started_bot && bot) {
+        premiumButton(act, 'Botni ochish (/start)', () => openMembershipLink('https://t.me/' + bot + '?start=1'));
+      }
+      premiumButton(act, 'Qayta tekshirish', safeRefresh).className = 'secondary';
+      act.dataset.links = key;
+    }
+
     async function refreshState() {
       const seq=++stateSeq,requestedRoom=currentRoomId;
       const qs = new URLSearchParams();
@@ -1149,15 +1177,7 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
         if (!reqs.subscribed_channel) issues.push("@menkimman1oyini kanaliga obuna bo‘linmagan");
         if (!reqs.bot_in_group) issues.push("Bot tanlangan guruhda yo‘q");
         document.getElementById("eligDesc").textContent = "Sabab: " + (issues.join(", ") || "Shartlar tekshirilmoqda.");
-        const act = document.getElementById("eligActions");
-        act.innerHTML = "";
-        if (reqs.bot_username) {
-          act.innerHTML += `<a href="https://t.me/${escapeHtml(reqs.bot_username)}?start=1" target="_blank"><button>Botni ochish (/start)</button></a>`;
-        }
-        if (reqs.channel_url) {
-          act.innerHTML += `<a href="${escapeHtml(reqs.channel_url)}" target="_blank"><button class="secondary">Kanalga o‘tish</button></a>`;
-        }
-        act.innerHTML += `<button class="secondary" onclick="refreshState()">Qayta tekshirish</button>`;
+        renderMembershipActions(document.getElementById("eligActions"), reqs);
       } else {
         eligCard.style.display = "none";
       }
