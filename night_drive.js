@@ -25,12 +25,18 @@
       accountBest === null
         ? "Rekord tekshirilmoqda…"
         : "Akkaunt rekordi · " + accountBest;
-    if (!initData) return;
+    if (!initData) {
+      $("personal").textContent = "Telegram orqali oching";
+      return;
+    }
     const link = (lookup = new WebSocket(
       (location.protocol === "https:" ? "wss://" : "ws://") +
         location.host +
         "/api/drive/ws",
     ));
+    const timeout = setTimeout(() => {
+      if (link.readyState < 2) link.close();
+    }, 10000);
     link.onopen = () =>
       link.send(JSON.stringify({ board: true, mode: "solo", auth: initData }));
     link.onmessage = (e) => {
@@ -41,6 +47,7 @@
         $("personal").textContent = "Akkaunt rekordi · " + accountBest;
     };
     link.onclose = () => {
+      clearTimeout(timeout);
       if (lookup === link && accountBest === null && mode === "solo" && !invite)
         $("personal").textContent = "Rekord olinmadi";
     };
@@ -147,15 +154,33 @@
     shell.scrollTop = 0;
   }
   let connectionTimer;
+  let retryTimer,
+    retryUntil = 0;
+  function reconnect(code) {
+    disconnect();
+    if (!retryUntil) retryUntil = Date.now() + 55000;
+    if (Date.now() >= retryUntil)
+      return home("Ulanish tiklanmadi. Akkaunt rekordini tekshiring.");
+    screen("loading");
+    $("tip").textContent = "Aloqa uzildi. Poyga tiklanmoqda…";
+    retryTimer = setTimeout(() => {
+      if (!shell.open) return;
+      if (navigator.onLine === false) reconnect(code);
+      else connect(false, false, code);
+    }, 1300);
+  }
   function disconnect() {
+    clearTimeout(retryTimer);
     clearTimeout(connectionTimer);
+    const leaving = solo && !solo.done;
     stopLocal();
+    if (leaving && ws?.readyState === 1) ws.send("leave");
     if (lookup) {
       lookup.close();
       lookup = null;
     }
     if (ws) {
-      ws.onmessage = ws.onclose = null;
+      ws.onopen = ws.onmessage = ws.onclose = null;
       ws.close();
       ws = null;
     }
@@ -166,6 +191,7 @@
   }
   function home(message = "") {
     disconnect();
+    retryUntil = 0;
     screen("ndHome");
     $("tip").textContent = message;
     $("modesND").hidden = !!invite;
@@ -364,6 +390,7 @@
       return;
     }
     if (cmd === "pause") {
+      if (solo.pause) audioStart();
       solo.pause = !solo.pause;
       solo.time = performance.now();
       flush();
@@ -395,13 +422,26 @@
       batch: "",
       pause: false,
     };
-    display({ ...initial, phase: "count", count: 1 });
+    retryUntil = 0;
+    if (initial.checkpoint) {
+      Object.assign(solo, initial.checkpoint);
+      solo.pause = true;
+      solo.time = performance.now();
+      display({ ...initial, phase: "run", pause: true });
+    } else display({ ...initial, phase: "count", count: 1 });
     localTimer = setInterval(pump, 25);
   }
   function pump() {
     const a = solo,
       now = performance.now();
     if (!a || a.done) return;
+    if (!course.length && !a.done) {
+      if (!a.stalled) {
+        a.stalled = now;
+        sound(0);
+      }
+      if (now - a.stalled > 6000 && ws && ws.readyState === 1) ws.close();
+    } else a.stalled = 0;
     if (a.pause || document.hidden || !course.length) {
       a.time = now;
       if (now - (a.ping || 0) > 12000 && ws?.readyState === 1) {
@@ -541,7 +581,7 @@
     if (solo) return localInput(cmd);
     if (ws?.readyState === 1) ws.send(cmd);
   }
-  function connect(board = false, local = false) {
+  function connect(board = false, local = false, resume = "") {
     disconnect();
 
     if (!initData) {
@@ -560,20 +600,24 @@
       audioStart();
       screen("loading");
     }
-    $("tip").textContent = "Ulanmoqda…";
+    $("tip").textContent = resume ? "Poyga tiklanmoqda…" : "Ulanmoqda…";
     const socket = (ws = new WebSocket(
       (location.protocol === "https:" ? "wss://" : "ws://") +
         location.host +
         "/api/drive/ws",
     ));
     connectionTimer = setTimeout(() => {
-      if (ws === socket) home("Server javob bermadi. Qayta urinib ko‘ring.");
+      if (ws === socket)
+        resume
+          ? reconnect(resume)
+          : home("Server javob bermadi. Qayta urinib ko‘ring.");
     }, 15000);
     socket.onopen = () =>
       socket.send(
         JSON.stringify({
           auth: initData,
           local: true,
+          resume,
           version: 5,
           board,
           mode,
@@ -583,11 +627,18 @@
         }),
       );
     socket.onclose = () => {
-      if (ws === socket && !["board", "end"].includes(phase))
-        home("Aloqa uzildi. Qayta urinib ko‘ring.");
+      if (ws !== socket || ["board", "end"].includes(phase)) return;
+      if (solo && !solo.done && state?.code) return reconnect(state.code);
+      if (resume && !solo) return reconnect(resume);
+      home(
+        solo?.done
+          ? "Natija tasdiqlanmadi. Reytingni tekshiring."
+          : "Aloqa uzildi. Qayta urinib ko‘ring.",
+      );
     };
     socket.onmessage = (e) => {
       const s = JSON.parse(e.data);
+      if (s.retry && resume) return reconnect(resume);
       if (s.error) {
         invite = "";
         home(s.error);
@@ -598,7 +649,7 @@
         group = s.group || "";
         return;
       }
-      clearTimeout(connectionTimer);
+      if (s.phase !== "track") clearTimeout(connectionTimer);
       if (s.phase === "board") {
         phase = "board";
         $("tip").textContent = "";
@@ -618,6 +669,10 @@
         }
         startLocal(s);
         return;
+      }
+      if (s.expired) {
+        invite = "";
+        return home("Kutish vaqti tugadi. Yangi xona oching.");
       }
       if (s.phase === "end") stopLocal();
       display(s);
@@ -696,7 +751,11 @@
     const changed = phase !== s.phase;
     phase = s.phase;
     if (phase === "wait") {
-      if (changed) screen("ndLobby");
+      if (changed) {
+        cancelAnimationFrame(frame);
+        sound(0);
+        screen("ndLobby");
+      }
       $("waiting").textContent =
         modes[mode] +
         " · " +
@@ -720,10 +779,15 @@
       sound(0);
       invite = "";
       screen("ndEnd");
-      if (mode === "solo") accountBest = Math.max(accountBest ?? 0, me.score);
+      if (s.saved === false && me.d > 0)
+        $("tip").textContent = "Natijani saqlab bo‘lmadi.";
+      if (mode === "solo" && s.saved !== false)
+        accountBest = Math.max(accountBest ?? 0, me.score);
       $("summary").textContent =
         mode === "solo"
-          ? (me.score > record ? "Yangi rekord! · " : "Natija · ") + me.score
+          ? (s.saved !== false && me.score > record
+              ? "Yangi rekord! · "
+              : "Natija · ") + me.score
           : "G‘olib · " + s.players[0].n;
       list(
         "podium",
@@ -801,13 +865,22 @@
       };
     } else btn.onclick = () => send(cmd);
   }
-  let touch;
+  let touch = null;
+  road.onpointercancel = () => {
+    touch = null;
+  };
   road.onpointerdown = (e) => {
-    touch = e.clientX;
+    if (!e.isPrimary) return;
+    touch = { x: e.clientX, y: e.clientY, id: e.pointerId };
     road.setPointerCapture(e.pointerId);
   };
   road.onpointerup = (e) => {
-    if (Math.abs(e.clientX - touch) > 20) send(e.clientX > touch ? "R" : "L");
+    if (!touch || touch.id !== e.pointerId) return;
+    const dx = e.clientX - touch.x,
+      dy = e.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 20 && Math.abs(dx) > Math.abs(dy))
+      send(dx > 0 ? "R" : "L");
   };
   shell.addEventListener("keydown", (e) => {
     if (
@@ -823,7 +896,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       sound(0);
-      if (mode === "solo" && phase === "run" && !state.pause) send("pause");
+      if (solo && !solo.pause && !solo.done) send("pause");
     }
   });
   // All artwork is built locally. Cache the five car sprites at display resolution.
@@ -1469,7 +1542,10 @@
     }
     pausedFrame = s.pause;
     lastTime = ts;
-    if (p.id !== viewId) drawnX = p.x;
+    if (p.id !== viewId) {
+      drawnX = lastX = p.x;
+      tilt = 0;
+    }
     const step = Math.min(elapsed, 60) * 0.006;
     drawnX += Math.max(-step, Math.min(step, p.x - drawnX));
     if (!s.pause) {
