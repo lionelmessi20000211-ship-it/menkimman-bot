@@ -766,8 +766,20 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
     </div>
 
 <dialog id="arcade" aria-labelledby="clubLabel">
-<header><strong id="clubLabel" data-mk-i18n="48">Boshqa o‘yinlar</strong><form method="dialog"><button aria-label="×">×</button></form></header>
-<div id="driveLoading">Night Drive…</div><section id="nd"></section>
+<style>
+#arcade #clubList{padding-top:18px;display:grid;gap:14px}
+#arcade #clubList button{width:100%;padding:24px 17px;text-align:left;position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(120deg,#043137,#0b1835);border:1px solid #388c9d;color:#7affdb}
+#arcade #clubList #pickJump{background:linear-gradient(120deg,#271b58,#111534);border-color:#7967ce;color:#c4b6ff}
+#clubList b{font:italic 900 clamp(19px,5.3vw,24px) Arial;letter-spacing:.6px}
+#clubList small{display:block;font:13px system-ui;color:#dfecff;margin-top:7px}
+#clubList svg{position:absolute;width:25%;height:100%;right:2%;top:0}
+#arcade #clubBack{font-size:23px;background:transparent}
+</style>
+<header><button id="clubBack" hidden aria-label="O‘yinlar">‹</button><strong id="clubLabel" data-mk-i18n="48">Boshqa o‘yinlar</strong><form method="dialog"><button aria-label="×">×</button></form></header>
+<div id="clubList">
+<button id="pickDrive"><b>NIGHT DRIVE</b><small>Yakka · Poyga · Survival</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M10 110L40 0H60L90 110" fill="#193755" stroke="#5a94b5"/><path d="M50 0V110" stroke="#fff" stroke-dasharray="12 12"/><rect x="29" y="27" rx="12" width="42" height="68" fill="#2de9aa"/><path d="M34 43Q50 36 66 43V77H34Z" fill="#051e33"/><rect x="36" y="51" width="28" height="19" rx="4" fill="#38ecae"/><path d="M34 85h10m12 0h10" stroke="#ff4d46" stroke-width="6"/></svg></button>
+<button id="pickJump"><b>NEON JUMP</b><small>Sakrash · Combo · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M8 66h36v55H8zM59 81h36v35H59z" fill="#3d346d"/><ellipse cx="26" cy="66" rx="18" ry="6" fill="#58ffda"/><ellipse cx="77" cy="81" rx="18" ry="6" fill="#ffad47"/><path d="M26 59Q53 -26 77 70" stroke="#d6c8ff" stroke-dasharray="4 5" stroke-width="2" fill="none"/><circle cx="44" cy="24" r="14" fill="#27dfbb" stroke="#adfff1" stroke-width="2"/><circle cx="40" cy="19" r="4" fill="white"/></svg></button></div>
+<div id="driveLoading" hidden></div><section id="nd" hidden></section><section id="nj" hidden></section>
 </dialog>
     <!-- XONA / O'YIN TABI -->
     <div class="tab active" id="tab-home"><div class="card" id="homePanel"><div class="home-identity"><span id="homeAvatar" class="avatar">?</span><div><strong id="homeName">Men Kimman?</strong><small id="homeLevel"></small></div></div><div class="wallet"><span id="gems"></span><span id="cups"></span></div>
@@ -2314,24 +2326,38 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
 })();
 </script><script>
 (()=>{
- const modal=document.getElementById('arcade');
- let pending;
- modal.addEventListener('close',requestScore);
- function enter(){
+ const modal=document.getElementById('arcade'), el=id=>document.getElementById(id);
+ const loaded={};
+ let current='';
+ function choose(key){
    if(!modal.open)modal.showModal();
    stopMusic();
-   if(!pending){
-    pending=new Promise((resolve,reject)=>{
-      const s=document.createElement('script');
-      s.src='/night_drive.js?v=6';s.onload=resolve;s.onerror=reject;document.head.append(s);
-    });
-   }
-   pending.then(()=>{if(modal.open)window.openDrive()}).catch(()=>{
-     pending=null;document.getElementById('driveLoading').textContent='Yuklanmadi. Yopib qayta oching.';
+   current=key;
+   modal.classList.remove('driving','surv','solo4','jumping');
+   el('nd').hidden=key!=='nd';el('nj').hidden=key!=='nj';
+   el('clubList').hidden=!!key;el('clubBack').hidden=!key;
+   el('driveLoading').hidden=!key;
+   if(!key)return;
+   el('driveLoading').textContent='Yuklanmoqda…';
+   if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
+     const s=document.createElement('script');
+     s.src=key==='nj'?'/neon_jump.js?v=1':'/night_drive.js?v=6';s.onload=resolve;s.onerror=reject;document.head.append(s);
+   });
+   loaded[key].then(()=>{
+     if(!modal.open||current!==key)return;
+     el('driveLoading').hidden=true;
+     if(key==='nj')window.openJump(()=>choose(''));else window.openDrive()
+   }).catch(()=>{
+     delete loaded[key];el('driveLoading').textContent='Yuklanmadi. Orqaga qaytib, yana urinib ko‘ring.';
    });
  }
- document.getElementById('clubOpen').onclick=enter;
- if(/^nd(?:[gr]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))enter();
+ modal.addEventListener('close',()=>{current='';requestScore()});
+ el('clubOpen').onclick=()=>choose('');
+ el('pickDrive').onclick=()=>choose('nd');
+ el('pickJump').onclick=()=>choose('nj');
+ el('clubBack').onclick=()=>{modal.dispatchEvent(new Event('clubexit'));choose('')};
+ if(/^nd(?:[gr]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nd');
+ if(/^nj(?:g_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nj');
 })();
 </script>
 </body></html>
