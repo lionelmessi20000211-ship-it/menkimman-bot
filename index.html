@@ -713,6 +713,7 @@ body.live-chat.keyboard-open #rosterCard .player-role{font-size:11px}
 #genderPrompt button[aria-pressed=true]{background:var(--edge,#63efbb);color:#081222}
 #genderPrompt section>button{width:100%;background:transparent;border:none;color:#c3ccdc}
 </style><style>
+body:has(#arcade[open]) :is(#tab-home,#tab-home *){animation-play-state:paused!important}
 #arcade:not([open]){display:none}
 #arcade{margin:auto;width:min(94vw,410px);max-height:94vh;max-height:94dvh;overflow:auto;padding:16px;border:1px solid var(--edge,#63efc9);border-radius:22px;background:linear-gradient(145deg,#172745,#070e1d);color:white;text-align:center;box-sizing:border-box}
 #arcade::backdrop{background:#020613dc}
@@ -1862,7 +1863,7 @@ async function leaguePanel(key,value){
     function resetSettings(){Object.assign(settings,defaults);applySettings();saveSettings();}
     function toggleSettings(){if(!document.getElementById("eventAppearanceToggle")){const b=document.createElement("button");b.id="eventAppearanceToggle";b.textContent="Tadbir dizayni va musiqasi: "+(mkStore.getItem("mk-event-appearance")==="off"?"o‘chiq":"yoqiq");b.onclick=()=>{const off=mkStore.getItem("mk-event-appearance")!=="off";mkStore.setItem("mk-event-appearance",off?"off":"on");b.textContent="Tadbir dizayni va musiqasi: "+(off?"o‘chiq":"yoqiq");document.body.dataset.eventTheme=off?"":(latestState?.event_appearance?.theme||"");stopMusic();};document.getElementById("settingsPanel").append(b);}openSettingsSheet();}
     async function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')await audioCtx.resume();}}catch(e){}}
-    document.addEventListener('pointerdown',unlockAudio,{passive:true});document.addEventListener("click",e=>{if(e.target.closest("button"))unlockAudio().then(()=>{playSound("nav");haptic();});});tg?.onEvent('themeChanged',applySettings);
+    document.addEventListener('pointerdown',unlockAudio,{passive:true});document.addEventListener("click",e=>{if(!e.target.closest('#arcade')&&e.target.closest("button"))unlockAudio().then(()=>{playSound("nav");haptic();});});tg?.onEvent('themeChanged',applySettings);
     const audioCache=new Map(); let effectSource=null,musicSource=null,musicGain=null,musicPack=null,effectSequence=0,musicSequence=0,musicPending=null,effectPriority=0,pendingPriority=0;
     async function soundBuffer(pack,kind){const key=pack+'/'+kind;if(audioCache.has(key)){const entry=audioCache.get(key);audioCache.delete(key);audioCache.set(key,entry);return entry;}if(audioCache.size>=32)audioCache.delete(audioCache.keys().next().value);const entry=fetch('/audio/v1/'+key+'.wav').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()}).then(b=>audioCtx.decodeAudioData(b)).catch(e=>{if(audioCache.get(key)===entry)audioCache.delete(key);throw e});audioCache.set(key,entry);return entry;}
     function eventMusicPack(){return 'Epic'}
@@ -1920,7 +1921,7 @@ function syncScore(){
  requestScore();
 }
 
-function musicAllowed(){return !document.hidden&&!settings.quiet&&settings.music;}
+function musicAllowed(){return !document.getElementById('arcade').open&&!document.hidden&&!settings.quiet&&settings.music;}
     function stopMusic(){musicSequence++;if(musicPending==='Epic')epic.pause();musicPending=null;if(musicSource){stopTrack();musicSource=null;musicPack=null;musicGain=null;}}
     function soundAllowed(kind,preview){return !document.hidden&&audioCtx?.state==='running'&&(preview||(settings.sound&&!settings.quiet&&(!['chat','turn','win','tick','music'].includes(kind)||settings[kind])));}
     async function playSound(kind,preview=false){
@@ -2295,7 +2296,7 @@ if(i===4){
 let timer;
 function draw(){
  clearTimeout(timer);
- if(document.hidden)return;
+ if(document.hidden||document.getElementById('arcade').open)return;
  const chatting=body.classList.contains('live-chat');
  const lobby=roomTab.classList.contains('active')&&setup.style.display!=='none';
  if(!chatting&&!home.classList.contains('active')&&!lobby)return;
@@ -2306,6 +2307,7 @@ function draw(){
  if(!still)timer=setTimeout(draw,eco?120:chatting?65:42);
 }
 const observer=new MutationObserver(draw);
+observer.observe(document.getElementById('arcade'),{attributes:true,attributeFilter:['open']});
 observer.observe(body,{attributes:true,attributeFilter:['class','data-scene']});
 for(const target of [home,roomTab,setup])observer.observe(target,{attributes:true,attributeFilter:['class','style']});
 document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('change',draw);draw()
@@ -2314,12 +2316,14 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
 (()=>{
  const modal=document.getElementById('arcade');
  let pending;
+ modal.addEventListener('close',requestScore);
  function enter(){
    if(!modal.open)modal.showModal();
+   stopMusic();
    if(!pending){
     pending=new Promise((resolve,reject)=>{
       const s=document.createElement('script');
-      s.src='/night_drive.js';s.onload=resolve;s.onerror=reject;document.head.append(s);
+      s.src='/night_drive.js?v=2';s.onload=resolve;s.onerror=reject;document.head.append(s);
     });
    }
    pending.then(()=>{if(modal.open)window.openDrive()}).catch(()=>{
