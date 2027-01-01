@@ -533,7 +533,33 @@ class Arcade:
                 reply_markup=kb,
             )
 
+    async def group_menu(self, chat):
+        # One persistent group link per game. Leave existing score cards untouched.
+        base = await self.link()
+        rows = []
+        db = self.records.db
+        with db:
+            for table, prefix, title in (
+                ("boards", "ndg_", "🚘 Night Drive"),
+                ("jump_boards", "njg_", "🟢 Neon Jump"),
+                ("math_boards", "mathg_", "🧮 1+2=3"),
+            ):
+                db.execute(f"INSERT OR IGNORE INTO {table} VALUES(?,?,0)",
+                           (chat, secrets.token_urlsafe(12)))
+                token = db.execute(f"SELECT token FROM {table} WHERE chat=?", (chat,)).fetchone()[0]
+                rows.append([InlineKeyboardButton(text="▶ " + title,
+                             url=base + "?startapp=" + prefix + token)])
+        await self.bot.send_message(
+            chat_id=chat,
+            text="🏆 Guruhda o‘ynash\nO‘yinni tanlang va guruh rekordini yangilang!\n"
+                 "Natijalar har bir o‘yinning «Reyting» bo‘limida.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        )
+
     async def command(self, message):
+        if (message.chat.type in ("group", "supergroup")
+                and (getattr(message, "text", "") or "").split()[1:] == ["drive"]):
+            return await self.group_menu(message.chat.id)
         if (getattr(message, "text", "") or "").split()[1:] == ["math"]:
             return await self.math.command(message)
         if (getattr(message, "text", "") or "").split()[1:] == ["jump"]:
