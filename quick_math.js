@@ -106,6 +106,96 @@
       seq = 0,
       best = 0,
       pending = null;
+    // Short synthesized game cues. Unlock on the player's own gesture, before network calls.
+    const soundButton = document.createElement("button");
+    soundButton.id = "mathSound";
+    shell.querySelector("header form").before(soundButton);
+    let muted = mkStore.getItem("math-muted") === "1",
+      audio,
+      master,
+      warned = false,
+      picked = false;
+    function enabled() {
+      return !muted && settings.sound && !settings.quiet && settings.volume > 0;
+    }
+    function paintSound() {
+      soundButton.textContent = enabled() ? "🔊" : "🔇";
+      soundButton.setAttribute("aria-pressed", String(enabled()));
+      soundButton.setAttribute(
+        "aria-label",
+        enabled() ? "Ovozni o‘chirish" : "Ovozni yoqish",
+      );
+    }
+    function unlock() {
+      if (!enabled() || !active) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) return;
+          audio = new Context();
+          master = audio.createGain();
+          master.connect(audio.destination);
+        }
+        if (audio.state !== "running") audio.resume().catch(() => {});
+      } catch {}
+    }
+    const effects = {
+      go: [420, 1020, 0.15],
+      correct: [690, 1080, 0.105],
+      first: [810, 1390, 0.13],
+      wrong: [250, 102, 0.21, "triangle"],
+      timeout: [470, 86, 0.33, "triangle"],
+      win: [440, 1620, 0.42],
+      lose: [320, 68, 0.42, "triangle"],
+      tick: [820, 630, 0.06],
+      tap: [370, 540, 0.045],
+    };
+    function cue(name) {
+      if (
+        !active ||
+        !enabled() ||
+        !master ||
+        document.hidden ||
+        (name === "tick" && !settings.tick)
+      )
+        return;
+      const [from, to, duration, type = "sine"] = effects[name];
+      const t = audio.currentTime,
+        osc = audio.createOscillator(),
+        gain = audio.createGain();
+      master.gain.value = Math.min(1, settings.volume / 100);
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t);
+      osc.frequency.exponentialRampToValueAtTime(to, t + duration);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(
+        name === "tick" ? 0.065 : 0.15,
+        t + 0.008,
+      );
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      osc.connect(gain).connect(master);
+      osc.start(t);
+      osc.stop(t + duration + 0.01);
+    }
+    soundButton.onclick = () => {
+      if (!settings.sound || settings.quiet || !settings.volume) {
+        $("status").textContent =
+          "Sozlamalarda ovozni yoqing va jim rejimni o‘chiring.";
+        return;
+      }
+      muted = !muted;
+      mkStore.setItem("math-muted", muted ? "1" : "0");
+      paintSound();
+      if (muted) {
+        if (master) master.gain.value = 0;
+      } else {
+        unlock();
+        cue("correct");
+      }
+    };
+    paintSound();
+    const main = root.querySelector("main");
+    main.addEventListener("click", unlock, true);
     async function api(action, data = {}) {
       const r = await fetch("/api/math", {
         method: "POST",
@@ -129,12 +219,17 @@
     function tick() {
       const left = Math.max(0, 1 - (performance.now() - start) / q.limit);
       if (!left) return end("Vaqt tugadi");
+      if (!warned && left * q.limit <= 600) {
+        warned = true;
+        cue("tick");
+      }
       $("bar").style.transform = "scaleX(" + left + ")";
       $("bar").style.background = left < 0.25 ? "#ff6067" : "#80f1c8";
       $("keys").style.setProperty("--left", left * 100 + "%");
       frame = requestAnimationFrame(tick);
     }
     function next() {
+      warned = false;
       q = question(run.seed, answers.length);
       $("sum").textContent = q.text + "=?";
       $("hint").textContent =
@@ -154,6 +249,7 @@
       if (ms >= q.limit) return end("Vaqt tugadi");
       if (n !== q.total) return end("Xato javob");
       cancelAnimationFrame(frame);
+      cue("correct");
       answers.push([n, ms]);
       lastGain = 10 + Math.floor(((q.limit - ms) * 10) / q.limit);
       points += lastGain;
@@ -166,6 +262,13 @@
     }
     function end(reason) {
       cancelAnimationFrame(frame);
+      cue(
+        reason === "Xato javob"
+          ? "wrong"
+          : reason === "Vaqt tugadi"
+            ? "timeout"
+            : "win",
+      );
       pending = { run: run.run, answers };
       run = null;
       $("play").hidden = true;
@@ -213,6 +316,7 @@
       try {
         const data = await api("start");
         if (!active) return;
+        cue("go");
         run = data;
         answers = [];
         points = 0;
@@ -322,9 +426,20 @@
       );
     }
     function clock(seconds, countdown) {
+      let previous = 0;
+      warned = false;
       const expiry = performance.now() + seconds * 1000;
       function draw() {
         const left = Math.max(0, expiry - performance.now());
+        const second = Math.ceil(left / 1000);
+        if (countdown && second > 0 && second !== previous) {
+          previous = second;
+          cue("tick");
+        }
+        if (!countdown && round >= 0 && !warned && left > 0 && left <= 600) {
+          warned = true;
+          cue("tick");
+        }
         if (!countdown)
           $("dFill").style.background = left < 700 ? "#ff637e" : "#87efd6";
         if (countdown)
@@ -346,6 +461,8 @@
     }
     function pick(value) {
       if (round < 0 || socket?.readyState !== 1) return;
+      picked = true;
+      cue("tap");
       socket.send(JSON.stringify({ kind: "answer", value, round }));
       round = -1;
       disableKeys(true);
@@ -422,6 +539,8 @@
           view("", "Tayyorlaning!");
           clock(d.seconds, true);
         } else if (d.kind === "ask") {
+          picked = false;
+          if (d.round === 0) cue("go");
           lastText = d.text;
           view(
             d.text + "=?",
@@ -439,6 +558,19 @@
           for (const key of $("dKeys").children) key.classList.remove("chosen");
           clock(d.seconds, false);
         } else if (d.kind === "result") {
+          cue(
+            d.final
+              ? d.winner === me
+                ? "win"
+                : "lose"
+              : d.gain[me] === 20
+                ? "first"
+                : d.gain[me]
+                  ? "correct"
+                  : picked
+                    ? "wrong"
+                    : "timeout",
+          );
           const describe = (i) => (d.gain[i] ? "+" + d.gain[i] : "−1 ♥");
           const delta = "Siz " + describe(me) + " · Raqib " + describe(opp);
           const answer = lastText + "=" + d.target;
@@ -458,6 +590,7 @@
             $("dDesc").textContent = "Raqib chiqib ketdi.";
             return;
           }
+          if (d.started && me !== d.left) cue("win");
           view(
             d.started && me !== d.left ? "Siz yutdingiz!" : "Duel tugadi",
             me === d.left ? "Aloqa uzildi." : "Raqib chiqib ketdi.",
@@ -507,6 +640,9 @@
     dispose = () => {
       quit();
       active = false;
+      soundButton.remove();
+      if (master) master.gain.value = 0;
+      audio?.close().catch(() => {});
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", key);
       if (run && answers.length)
