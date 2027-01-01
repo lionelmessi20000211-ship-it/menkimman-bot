@@ -167,3 +167,83 @@ class SoloReplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_reject_accelerated_replay(self):
         with self.assertRaises(ValueError):
             await self.stream(["1" * 20])
+
+
+class ChallengeTests(unittest.TestCase):
+    def setUp(self):
+        self.p = player(1)
+        self.m = Match("solo", -10)
+        self.m.challenge = True
+        self.m.join(self.p)
+        self.m.phase = "run"
+
+    def test_account_and_group_ghost(self):
+        db = Records(":memory:")
+        self.addCleanup(db.db.close)
+        self.p.score = 400
+        self.p.trace = [[50, 1, 100]]
+        db.save(-10, "solo", self.p)
+        second_device = player(1)
+        second_device.score = 80
+        db.save(-10, "solo", second_device)
+        self.assertEqual(db.best(0, "solo", 1), 400)
+        self.assertIsNone(db.rival(-10, 1))
+        self.assertIsNone(db.rival(-11, 2))
+        self.assertEqual(db.rival(-10, 2)["trace"], self.p.trace)
+        second_device.score = 500
+        db.save(0, "solo", second_device)
+        self.assertEqual(db.best(0, "solo", 1), 500)
+        self.assertEqual(db.best(-10, "solo", 1), 400)
+
+    def test_combo_and_crash(self):
+        self.p.x = .6
+        for _ in range(4):
+            self.m.challenge_row(self.p, [[0,"car",0]])
+        self.assertEqual(self.p.score, 15*(2+3+5+10))
+        self.m.challenge_row(self.p, [[1,"crate",1]])
+        self.assertEqual((self.p.combo,self.p.hp),(0,2))
+
+    def test_powers(self):
+        for k in ("nitro","shield","slow","ghost","wave"):
+            p = player(2)
+            self.m.challenge_row(p, [[1,k,1]])
+            self.assertEqual(p.item, k)
+            self.assertFalse(p.timers)
+            p.activate = True
+            self.m.advance(p)
+            self.assertIn(k,p.timers)
+            self.assertEqual(p.item,"")
+            if k in ("shield","ghost","wave"):
+                self.m.challenge_row(p, [[1,"block",1]])
+                self.assertEqual(p.hp,3)
+
+    def test_last_chance(self):
+        self.p.hp = 1
+        for _ in range(239):
+            self.m.advance(self.p)
+        self.assertEqual(self.p.hp,1)
+        self.m.advance(self.p)
+        self.assertEqual(self.p.hp,2)
+        self.p.hp = 1
+        for _ in range(240):
+            self.m.advance(self.p)
+        self.assertEqual(self.p.hp,1)
+
+    def test_chase_only_rewards_clean_run(self):
+        other = player(2)
+        other.caught = True
+        for _ in range(self.m.chase_at + 399):
+            self.m.advance(self.p)
+            self.m.advance(other)
+        self.assertAlmostEqual(self.p.score-other.score,400)
+
+    def test_opening_and_safe_path(self):
+        self.m.rng.seed(11)
+        for i in range(500):
+            prev = self.m.last_safe
+            self.m.generate()
+            self.assertLessEqual(abs(self.m.last_safe-prev),1)
+            for x,k,origin in self.m.rows[i][1]:
+                if k not in ("shield","wave","ghost","slow","nitro","repair","double"):
+                    self.assertNotIn(self.m.last_safe,(x,origin))
+        self.assertEqual(self.m.rows[0][1][-1][1],"nitro")
