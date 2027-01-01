@@ -257,3 +257,136 @@ class ChallengeTests(unittest.TestCase):
                 if k not in ("shield","wave","ghost","slow","nitro","repair","double"):
                     self.assertNotIn(self.m.last_safe,(x,origin))
         self.assertEqual(self.m.rows[0][1][-1][1],"nitro")
+
+
+class ConnectionTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import time
+        from types import SimpleNamespace
+        from aiohttp import web
+        from aiohttp.test_utils import TestClient, TestServer
+        from night_drive import Arcade
+        from urllib.parse import parse_qs
+
+        async def eligible(uid):
+            return (True, "", {})
+
+        def verify(raw):
+            uid = int(parse_qs(raw)["uid"][0])
+            return {"id": uid, "full_name": f"Member {uid}"}
+
+        self.now = int(time.time())
+        self.game = Arcade(SimpleNamespace(), verify, eligible, ":memory:")
+        self.game.username = "testbot"
+        app = web.Application()
+        self.game.install(app)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def connect(self, uid, **params):
+        ws = await self.client.ws_connect("/api/drive/ws")
+        data = dict(auth=f"uid={uid}&auth_date={self.now}", mode="solo",
+                    local=True, version=5, car=1)
+        await ws.send_json({**data, **params})
+        return ws
+
+    async def wait_for(self, ws, phase):
+        import asyncio
+        async def read():
+            while True:
+                data = await ws.receive_json()
+                if data.get("phase") == phase or "error" in data:
+                    return data
+        return await asyncio.wait_for(read(), 4)
+
+    async def test_restore_verified_position_only_once(self):
+        ws = await self.connect(1)
+        rows = (await self.wait_for(ws, "track"))["rows"]
+        code = (await self.wait_for(ws, "run"))["code"]
+        await ws.send_str("1100")
+        await ws.close()
+        other = await self.connect(2, resume=code)
+        self.assertIn("error", await other.receive_json())
+        await other.close()
+        restored = await self.connect(1, resume=code)
+        self.assertEqual(rows, (await self.wait_for(restored, "track"))["rows"])
+        state = await self.wait_for(restored, "run")
+        self.assertEqual(state["checkpoint"]["steps"], 4)
+        self.assertEqual(state["checkpoint"]["lane"], 0)
+        self.assertGreater(state["checkpoint"]["points"], 0)
+        await restored.send_str("leave")
+        await restored.close()
+        self.assertNotIn(1, self.game.recovery)
+
+    async def test_host_disconnect_during_countdown(self):
+        host = await self.connect(1, mode="race")
+        code = (await self.wait_for(host, "wait"))["code"]
+        guest = await self.connect(2, join=code)
+        await self.wait_for(guest, "wait")
+        await host.send_str("start")
+        await self.wait_for(guest, "count")
+        await host.close()
+        state = await self.wait_for(guest, "wait")
+        self.assertTrue(state["host"])
+        self.assertEqual(len(state["players"]), 1)
+        await guest.close()
+        self.assertNotIn(code, self.game.rooms)
+
+    async def test_expired_lobby_no_winner(self):
+        host = await self.connect(1, mode="survival")
+        code = (await self.wait_for(host, "wait"))["code"]
+        self.game.rooms[code].age = 901
+        self.assertTrue((await self.wait_for(host, "end"))["expired"])
+        await host.close()
+
+    async def test_storage_failure_not_reported_as_saved(self):
+        import sqlite3
+        from unittest.mock import patch
+        m = Match("race")
+        p = player(3)
+        m.join(p)
+        p.d = 50
+        with patch.object(self.game.records, "save", side_effect=sqlite3.OperationalError("busy")):
+            with self.assertLogs(level="ERROR"):
+                self.game.record(m, p)
+        self.assertFalse(m.snapshot(3)["saved"])
+        self.game.record(m, p)
+        self.assertTrue(m.snapshot(3)["saved"])
+
+    async def test_full_rooms_and_isolation(self):
+        for mode, limit in [("race",6), ("survival",8)]:
+            first = await self.connect(1,mode=mode)
+            code = (await self.wait_for(first,"wait"))["code"]
+            clients = [first]
+            for uid in range(2,limit+1):
+                client = await self.connect(uid,join=code)
+                clients.append(client)
+                state = await self.wait_for(client, "wait")
+                self.assertEqual(len(state["players"]), uid)
+                self.assertFalse(state["host"])
+            rejected = await self.connect(99,join=code)
+            self.assertIn("error",await rejected.receive_json())
+            await rejected.close()
+            await first.send_str("start")
+            for client in clients:
+                state = await self.wait_for(client,"count")
+                self.assertEqual(len(state["players"]), limit)
+            for client in clients:
+                await client.close()
+            self.assertNotIn(code, self.game.rooms)
+            self.assertFalse(self.game.live)
+
+    async def test_consecutive_opposite_turns(self):
+        host = await self.connect(1,mode="race")
+        code = (await self.wait_for(host,"wait"))["code"]
+        guest = await self.connect(2,join=code)
+        await self.wait_for(guest,"wait")
+        room = self.game.rooms[code]
+        room.phase = "run"
+        await host.send_str("L")
+        await host.send_str("R")
+        await self.wait_for(host,"run")
+        self.assertEqual(room.players[1].lane,1)
+        await guest.close()
+        await host.close()
