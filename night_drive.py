@@ -133,6 +133,7 @@ class Match:
         self.code = secrets.token_urlsafe(10)
         self.players = {}
         self.host = None
+        self.expired = False
         self.phase = "wait"
         self.age = self.elapsed = self.count = 0
         self.rows = {}
@@ -161,6 +162,7 @@ class Match:
             and uid == self.host
             and (len(self.players) >= 2 or self.mode == "solo")
         ):
+            self.age = 0
             self.phase = "count"
             self.count = 3 if self.mode != "solo" else 1
 
@@ -346,6 +348,7 @@ class Match:
         self.age += STEP
         if self.phase == "wait" or self.paused:
             if self.age >= 900:
+                self.expired = self.phase == "wait"
                 self.phase = "end"
             return
         if self.phase == "count":
@@ -389,7 +392,7 @@ class Match:
         view = p if p.hp else next((q for q in order if q.hp), p)
         rows = [v for v in self.rows.values() if -4 < v[0] - view.d < 125]
         return dict(
-            phase=self.phase,
+            phase=self.phase, expired=self.expired, saved=p.saved,
             mode=self.mode,
             code=self.code,
             host=self.host == uid,
@@ -423,6 +426,7 @@ class Arcade:
         self.records = Records(dbfile)
         self.rooms = {}
         self.live = {}
+        self.recovery = {}
         self.pending = set()
         self.jobs = set()
         self.username = None
@@ -510,11 +514,13 @@ class Arcade:
     def record(self, m, p):
         if p.saved or not p.d:
             return
-        p.saved = True
         try:
-            if self.records.save(m.group, m.mode, p) and m.mode == "solo":
+            changed = self.records.save(m.group, m.mode, p)
+            p.saved = True
+            if changed and m.mode == "solo":
                 self.refresh(m.group)
         except sqlite3.Error:
+            p.retry_after = time.monotonic() + 5
             logging.exception("Night Drive record error")
 
     async def run(self, m):
@@ -524,7 +530,7 @@ class Arcade:
             while m.code in self.rooms:
                 m.tick()
                 for p in m.players.values():
-                    if not p.hp or m.phase == "end":
+                    if m.phase == "end" or (not p.hp and not p.saved and time.monotonic() >= getattr(p, "retry_after", 0)):
                         self.record(m, p)
                 if m.phase == "end":
                     await asyncio.sleep(1)
@@ -547,12 +553,15 @@ class Arcade:
             return False
 
     async def transmit(self, ws, m, p):
-        while not ws.closed:
-            state = m.snapshot(p.uid)
-            await asyncio.wait_for(ws.send_json(state, dumps=compact), 3)
-            if state["phase"] == "end":
-                break
-            await asyncio.sleep(0.4 if m.phase == "wait" or m.paused else 0.1)
+        try:
+            while not ws.closed:
+                state = m.snapshot(p.uid)
+                await asyncio.wait_for(ws.send_json(state, dumps=compact), 3)
+                if state["phase"] == "end":
+                    break
+                await asyncio.sleep(0.4 if m.phase == "wait" or m.paused else 0.1)
+        except (ConnectionError, asyncio.TimeoutError):
+            pass
         await ws.close()
 
     async def solo_stream(self, ws, m, p):
@@ -568,16 +577,31 @@ class Arcade:
             rows = [m.rows[i] for i in range(start, m.index)]
             await ws.send_json(dict(phase="track", rows=rows), dumps=compact)
 
-        await track(48)
+        # Restore only positions and effects already replayed on the server.
+        if m.index:
+            await ws.send_json(dict(phase="track", rows=[m.rows[i] for i in range(p.next_row,m.index)]),dumps=compact)
+            if m.index-p.next_row <= 16:
+                await track(32)
+        else:
+            await track(48)
         initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,"solo",p.uid))
         if m.challenge:
             initial.update(version=5, rival=self.records.rival(m.group,p.uid))
+            if p.steps:
+                initial["checkpoint"] = dict(
+                    steps=p.steps, lane=p.lane, goal=p.lane, x=p.x, d=p.d, points=p.score,
+                    hp=p.hp, fx=p.timers, item=p.item, reserve=p.reserve, combo=p.combo,
+                    life=p.life_ticks, rescued=p.rescued, speed=p.speed
+                )
         await ws.send_json(initial, dumps=compact)
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
                 break
             if time.monotonic() - started > 1800:
                 raise ValueError("Sessiya tugadi")
+            if msg.data == "leave":
+                m.abandoned = True
+                return
             if msg.data == "hold":
                 continue
             batch = msg.data
@@ -600,11 +624,25 @@ class Arcade:
             if m.index - p.next_row <= 16:
                 await track(32)
 
+    def remember(self, m, p):
+        # Only one checkpoint per Telegram account, with bounded memory.
+        if len(self.recovery) >= 200:
+            self.recovery.pop(next(iter(self.recovery)))
+        key = p.uid
+        self.recovery[key] = m
+        stamp = m.recovery_stamp = object()
+        def expire():
+            current = self.recovery.get(key)
+            if current and current.recovery_stamp is stamp:
+                self.recovery.pop(key, None)
+        asyncio.get_running_loop().call_later(60, expire)
+
     async def socket(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=16384)
         await ws.prepare(request)
         self.sockets.add(ws)
         m = tx = p = None
+        local = False
         try:
             data = await asyncio.wait_for(ws.receive_json(), 10)
             if not isinstance(data, dict):
@@ -646,7 +684,11 @@ class Arcade:
             if not (await self.eligible(uid))[0]:
                 raise ValueError("Botga /start yuboring va kanalga obuna bo‘ling")
             base = await self.link()
-            if uid in self.live:
+            resume = str(data.get("resume",""))
+            if uid in self.live and self.live[uid].phase != "end":
+                if resume and self.live[uid].code == resume:
+                    await ws.send_json(dict(error="Oldingi ulanish yopilmoqda",retry=True))
+                    return ws
                 raise ValueError("Boshqa o‘yin oynasini yoping")
             if code and self.rooms.get(code) is not room:
                 raise ValueError("Xona yopildi")
@@ -655,15 +697,26 @@ class Arcade:
             car = data.get("car")
             if type(car) != int or not 0 <= car < len(CARS):
                 raise ValueError("Mashina xato")
-            p = Driver(user, car)
-            game = room or Match(mode, group)
-            if room and (game.mode == "solo" or uid in game.players):
-                raise ValueError("Kirish yopiq")
-            game.join(p)
-            m = game
-            self.live[uid] = m
             local = not room and mode == "solo" and data.get("local") is True
-            m.challenge = local and data.get("version") == 5
+            if resume:
+                previous = self.recovery.get(uid)
+                if (not local or not previous or previous.code != resume
+                        or previous.group != group or data.get("version") != 5):
+                    raise ValueError("Poygani tiklash vaqti tugadi. Qayta boshlang.")
+                m = self.recovery.pop(uid)
+                p = m.players[uid]
+                p.connected = True
+                p.saved = False
+            else:
+                p = Driver(user, car)
+                game = room or Match(mode, group)
+                if room and (game.mode == "solo" or uid in game.players):
+                    raise ValueError("Kirish yopiq")
+                game.join(p)
+                m = game
+                self.recovery.pop(uid, None)
+                m.challenge = local and data.get("version") == 5
+            self.live[uid] = m
             if not room and not local:
                 self.rooms[m.code] = m
                 self.spawn(self.run(m))
@@ -686,15 +739,17 @@ class Arcade:
                 await self.solo_stream(ws, m, p)
                 return ws
             tx = self.spawn(self.transmit(ws, m, p))
-            last = 0
+            last = {}
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     break
                 now = time.monotonic()
-                if now - last < 0.035:
-                    continue
-                last = now
                 action = msg.data
+                if action not in ("start", "pause", "L", "R", "use"):
+                    continue
+                if now - last.get(action, -1) < .025:
+                    continue
+                last[action] = now
                 if action == "start":
                     m.start(uid)
                 if m.phase != "run":
@@ -707,7 +762,11 @@ class Arcade:
                     p.steer(-1 if action == "L" else 1)
                 if action == "use":
                     m.use(p)
+        except ConnectionError:
+            pass
         except (ValueError, TypeError, asyncio.TimeoutError) as err:
+            if local and m:
+                m.abandoned = True
             if not ws.closed:
                 await ws.send_json(
                     {
@@ -722,8 +781,17 @@ class Arcade:
             if tx:
                 tx.cancel()
             if m:
-                self.live.pop(p.uid, None)
-                if m.phase == "wait":
+                if self.live.get(p.uid) is m:
+                    self.live.pop(p.uid, None)
+                if local and m.phase != "end":
+                    self.record(m,p)
+                    if m.challenge and not getattr(m,"abandoned",False):
+                        self.remember(m,p)
+                elif m.phase in ("wait", "count"):
+                    if m.phase=="count" and len(m.players)<=2:
+                        m.phase="wait"
+                        m.count=0
+                        m.age=0
                     m.players.pop(p.uid, None)
                     m.host = next(iter(m.players), None)
                 elif m.phase != "end":
@@ -751,6 +819,7 @@ class Arcade:
             for job in jobs:
                 job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
+            self.recovery.clear()
             self.records.db.close()
 
         app.router.add_get("/night_drive.js", script)
