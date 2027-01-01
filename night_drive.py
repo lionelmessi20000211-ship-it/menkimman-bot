@@ -19,6 +19,8 @@ CARS = ("Matiz", "Damas", "Nexia 3", "Gentra", "Tracker")
 MODES = ("solo", "race", "survival")
 ATTACKS = ("oil", "bolt", "fog")
 STEP = 0.05
+POWER = {"nitro": 3, "shield": 30, "slow": 5, "ghost": 4, "wave": 1.6}
+TRAFFIC = ("car", "van", "truck", "brake", "oncoming")
 
 
 class Records:
@@ -29,6 +31,9 @@ class Records:
           scope INTEGER, mode TEXT, uid INTEGER, name TEXT, score INTEGER,
           PRIMARY KEY(scope,mode,uid));
         CREATE INDEX IF NOT EXISTS top ON scores(scope,mode,score DESC,uid);
+        CREATE TABLE IF NOT EXISTS ghosts(
+          scope INTEGER, uid INTEGER, score INTEGER, car INTEGER, trace TEXT,
+          PRIMARY KEY(scope,uid));
         CREATE TABLE IF NOT EXISTS boards(
           chat INTEGER PRIMARY KEY, token TEXT UNIQUE, message INTEGER);
         """)
@@ -59,7 +64,22 @@ class Records:
                 )
                 if group and cur.rowcount:
                     changed = True
+                    if mode == "solo":
+                        self.db.execute("DELETE FROM ghosts WHERE scope=? AND uid=?", (group, p.uid))
+                        if p.trace:
+                            self.db.execute("INSERT INTO ghosts VALUES(?,?,?,?,?)",
+                                            (group, p.uid, score, p.car, compact(p.trace)))
         return changed
+
+    def rival(self, group, uid):
+        if not group:
+            return None
+        row = self.db.execute("""SELECT s.name,s.score,g.car,g.trace
+              FROM scores s LEFT JOIN ghosts g ON g.scope=s.scope AND g.uid=s.uid AND g.score=s.score
+              WHERE s.scope=? AND s.mode='solo' AND s.uid!=? ORDER BY s.score DESC,s.uid LIMIT 1""",
+              (group,uid)).fetchone()
+        if row:
+            return dict(name=row[0], score=row[1], car=row[2], trace=json.loads(row[3]) if row[3] else [])
 
     def group(self, token):
         row = self.db.execute(
@@ -80,6 +100,9 @@ class Driver:
         self.item = ""
         self.connected = True
         self.saved = False
+        self.steps = self.combo = self.life_ticks = 0
+        self.caught = self.activate = self.rescued = False
+        self.trace = []
 
     def steer(self, direction):
         if self.hp and not self.timers.get("slip"):
@@ -114,6 +137,9 @@ class Match:
         self.rows = {}
         self.rng = random.Random()
         self.last_safe = 1
+        self.challenge = False
+        self.chase_at = self.rng.randrange(260, 381)
+        self.powers = []
         self.last_d = 0
         self.index = 0
         self.spills = []
@@ -142,8 +168,11 @@ class Match:
         # Rows are indexed by track position, so every client sees the same course.
         rng = self.rng
         safe = rng.choice([x for x in range(3) if abs(x - self.last_safe) <= 1])
+        if self.challenge:
+            if self.index < 3 or self.last_safe == safe:
+                safe = self.rng.choice([0,2]) if self.last_safe == 1 else 1
         self.last_safe = safe
-        self.last_d += max(37, 64 - self.last_d * 0.006)
+        self.last_d += max(37, 46 - self.last_d * .004) if self.challenge else max(37, 64 - self.last_d * .006)
         d = int(self.last_d)
         lanes = [x for x in range(3) if x != safe]
         rng.shuffle(lanes)
@@ -170,7 +199,28 @@ class Match:
             items.append([x, kind, origin])
             if origin != x:
                 break
-        if self.index % 4 == 2:
+        if self.challenge:
+            if self.index == 0:
+                items = [[2-safe, "car", 2-safe]]
+            elif self.index == 1:
+                items = [[lanes[0], "brake", lanes[0]]]
+            elif self.index in (2, 3, 4):
+                x = lanes[0]
+                items = [[x, ("crate", "oncoming", "car")[self.index-2], x]]
+            elif self.index % 9 == 7:
+                items = [[x, "block", x] for x in lanes]
+            elif rng.random() < .42:
+                x = lanes[0]
+                items = [[x,rng.choice(["crate","brake","oncoming"]),x]]
+            if self.index % 3 == 0:
+                if not self.powers:
+                    self.powers = list(POWER)
+                    rng.shuffle(self.powers)
+                    if not self.index:
+                        self.powers.remove("nitro")
+                        self.powers.append("nitro")
+                items.append([safe, self.powers.pop(), safe])
+        elif self.index % 4 == 2:
             options = ["nitro", "shield", "slow", "repair"]
             if self.mode == "solo":
                 options.append("double")
@@ -194,9 +244,75 @@ class Match:
                 q.timers[p.item] = 2
         p.item = ""
 
+    def challenge_step(self, p):
+        p.steps += 1
+        t = p.timers
+        if p.activate and p.item:
+            t[p.item] = POWER[p.item]
+            p.item = ""
+        p.activate = False
+        speed = min(220, 82 + int(p.d / 180) * 8)
+        speed *= 1.28 if "nitro" in t else 1
+        speed *= .56 if any(k in t for k in ("slow", "hole", "slip")) else 1
+        p.speed = int(speed)
+        p.x += max(-.29, min(.29, p.lane - p.x))
+        delta = speed / 3.6 * STEP
+        p.d += delta
+        p.score += delta * (4 if "double" in t else 2)
+        row = self.rows.get(p.next_row)
+        if row and p.d >= row[0]:
+            p.next_row += 1
+            self.challenge_row(p, row[1])
+        if p.steps % 1200 == self.chase_at + 399:
+            if not p.caught:
+                p.score += 400
+            p.caught = False
+        if p.hp == 1 and not p.rescued:
+            p.life_ticks += 1
+            if p.life_ticks >= 240:
+                p.hp = 2
+                p.rescued = True
+        else:
+            p.life_ticks = 0
+        if self.group and p.steps % 10 == 0:
+            p.trace.append([round(p.d, 1), round(p.x, 2), int(p.score)])
+
+    def challenge_row(self, p, items):
+        near = False
+        crash = False
+        for x, k, _ in items:
+            gap = abs(p.x - x)
+            if k in POWER or k == "repair":
+                if gap < .48:
+                    if k == "repair":
+                        p.hp = min(3, p.hp + 1)
+                    elif not p.item:
+                        p.item = k
+                continue
+            if gap < .48:
+                crash = True
+                if "ghost" in p.timers or "wave" in p.timers:
+                    return
+                p.combo = 0
+                if self.chase_at <= p.steps % 1200 < self.chase_at + 400:
+                    p.caught = True
+                if k in ("hole", "oil"):
+                    if not p.timers.pop("shield", 0):
+                        p.timers["hole" if k == "hole" else "slip"] = .55
+                else:
+                    p.hit()
+                break
+            if gap < .8 and k in TRAFFIC:
+                near = True
+        if not crash and near and "wave" not in p.timers and "ghost" not in p.timers:
+            p.combo = min(4, p.combo + 1)
+            p.score += 15 * (1, 2, 3, 5, 10)[p.combo]
+
     def advance(self, p):
         p.timers = {k: v - STEP for k, v in p.timers.items() if v > STEP}
         t = p.timers
+        if self.challenge:
+            return self.challenge_step(p)
         speed = min(240, 60 + int(p.d / 240) * 10)
         speed *= 1.28 if "nitro" in t else 1
         speed *= 0.56 if any(k in t for k in ("slow", "bolt", "hole", "slip")) else 1
@@ -459,7 +575,10 @@ class Arcade:
             await ws.send_json(dict(phase="track", rows=rows), dumps=compact)
 
         await track(48)
-        await ws.send_json(dict(m.snapshot(p.uid), local=True), dumps=compact)
+        initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,"solo",p.uid))
+        if m.challenge:
+            initial.update(chase=m.chase_at, rival=self.records.rival(m.group,p.uid))
+        await ws.send_json(initial, dumps=compact)
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
                 break
@@ -468,12 +587,13 @@ class Arcade:
             if msg.data == "hold":
                 continue
             batch = msg.data
-            if not 1 <= len(batch) <= 20 or set(batch) - set("012"):
+            if not 1 <= len(batch) <= 20 or set(batch) - set("012345" if m.challenge else "012"):
                 raise ValueError("Boshqaruv xato")
             if (steps + len(batch)) * STEP > time.monotonic() - started + .35:
                 raise ValueError("O‘yin vaqtini tekshirib bo‘lmadi")
             for action in batch:
-                lane = int(action)
+                p.activate = int(action) >= 3
+                lane = int(action) % 3
                 if abs(lane - p.lane) > 1:
                     raise ValueError("Yo‘lak xato")
                 p.steer(lane - p.lane)
@@ -549,6 +669,7 @@ class Arcade:
             m = game
             self.live[uid] = m
             local = not room and mode == "solo" and data.get("local") is True
+            m.challenge = local and data.get("version") == 4
             if not room and not local:
                 self.rooms[m.code] = m
                 self.spawn(self.run(m))
