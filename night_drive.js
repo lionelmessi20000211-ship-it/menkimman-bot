@@ -115,7 +115,10 @@
     $("tip").textContent = "";
     shell.scrollTop = 0;
   }
+  let connectionTimer;
   function disconnect() {
+    clearTimeout(connectionTimer);
+    stopLocal();
     if (state?.mode === "solo") {
       const score = state.players.find((p) => p.id === state.me)?.score;
       if (score > best()) mkStore.setItem(localKey, String(score));
@@ -307,7 +310,144 @@
     } else if (me.x !== prev.x && Number.isInteger(prev.x))
       hiss(2200, 0.085, 0.23);
   }
+  // Fixed 50 ms steps match Match.advance. Render and steer without waiting for a round trip.
+  let solo = null,
+    course = [],
+    localTimer = 0;
+  function flush() {
+    if (solo?.batch && ws?.readyState === 1) {
+      ws.send(solo.batch);
+      solo.batch = "";
+    }
+  }
+  function stopLocal() {
+    clearInterval(localTimer);
+    flush();
+    solo = null;
+    course = [];
+  }
+  function localInput(cmd) {
+    if (!solo || solo.done) return;
+    if (cmd === "pause") {
+      solo.pause = !solo.pause;
+      solo.time = performance.now();
+      flush();
+      display({ ...state, pause: solo.pause });
+    } else if (!solo.pause && !solo.fx.slip && (cmd === "L" || cmd === "R")) {
+      solo.goal = Math.max(0, Math.min(2, solo.goal + (cmd === "R" ? 1 : -1)));
+    }
+  }
+  function startLocal(initial) {
+    solo = {
+      time: performance.now() + 950,
+      steps: 0,
+      lane: 1,
+      goal: 1,
+      x: 1,
+      d: 0,
+      points: 0,
+      hp: 3,
+      fx: {},
+      batch: "",
+      pause: false,
+    };
+    display({ ...initial, phase: "count", count: 1 });
+    localTimer = setInterval(pump, 25);
+  }
+  function pump() {
+    const a = solo,
+      now = performance.now();
+    if (!a || a.done) return;
+    if (a.pause || document.hidden || !course.length) {
+      a.time = now;
+      if (now - (a.ping || 0) > 12000 && ws?.readyState === 1) {
+        ws.send("hold");
+        a.ping = now;
+      }
+      return;
+    }
+    if (now - a.time < 50) return;
+    if (now - a.time > 250) a.time = now - 50;
+    while (now - a.time >= 50 && course.length && !a.done) {
+      a.time += 50;
+      advanceSolo(a);
+    }
+    const player = {
+      ...state.players[0],
+      hp: a.hp,
+      d: a.d,
+      x: a.x,
+      speed: Math.floor(a.speed),
+      score: Math.floor(a.points),
+      fx: Object.keys(a.fx),
+    };
+    display({
+      ...state,
+      phase: "run",
+      pause: a.done,
+      players: [player],
+      rows: course.slice(0, 4),
+    });
+    if (a.batch.length >= 10 || a.done) flush();
+    if (a.done) {
+      sound(0);
+      connectionTimer = setTimeout(() => {
+        if (solo === a)
+          home("Natija serverdan tasdiqlanmadi. Internetni tekshiring.");
+      }, 12000);
+    }
+  }
+  function advanceSolo(a) {
+    const t = a.fx;
+    if (!t.slip) a.lane += Math.sign(a.goal - a.lane);
+    a.batch += a.lane;
+    for (const k in t) {
+      if (t[k] > 0.05) t[k] -= 0.05;
+      else delete t[k];
+    }
+    let v = Math.min(240, 60 + Math.floor(a.d / 240) * 10);
+    if (t.nitro) v *= 1.28;
+    if (t.slow || t.hole || t.slip) v *= 0.56;
+    a.speed = v;
+    a.x += Math.max(-0.29, Math.min(0.29, a.lane - a.x));
+    const delta = (v / 3.6) * 0.05;
+    a.d += delta;
+    a.points += delta * (t.double ? 4 : 2);
+    if (a.d >= course[0][0]) {
+      const [, items] = course.shift();
+      for (const [x, k] of items) {
+        const gap = Math.abs(a.x - x);
+        if (gap >= 0.48) {
+          if (gap < 0.7 && ["car", "van", "truck"].includes(k)) a.points += 15;
+          continue;
+        }
+        if (
+          ["car", "van", "truck", "wreck", "barrier", "cone", "train"].includes(
+            k,
+          )
+        ) {
+          if (!t.safe) {
+            if (t.shield) {
+              delete t.shield;
+              t.safe = 1;
+            } else {
+              a.hp--;
+              t.safe = 2;
+            }
+          }
+        } else if (k === "hole" || k === "oil") {
+          if (t.shield) delete t.shield;
+          else t[k === "hole" ? "hole" : "slip"] = 0.55;
+        } else if (k === "repair") a.hp = Math.min(3, a.hp + 1);
+        else t[k] = { nitro: 3, slow: 5, double: 10, shield: 30 }[k];
+        break;
+      }
+    }
+    a.steps++;
+    a.done = a.hp === 0 || a.steps >= 18000;
+  }
   function send(cmd) {
+    if (solo) return localInput(cmd);
     if (ws?.readyState === 1) ws.send(cmd);
   }
   function connect(board = false, local = false) {
@@ -335,10 +475,14 @@
         location.host +
         "/api/drive/ws",
     ));
+    connectionTimer = setTimeout(() => {
+      if (ws === socket) home("Server javob bermadi. Qayta urinib ko‘ring.");
+    }, 15000);
     socket.onopen = () =>
       socket.send(
         JSON.stringify({
           auth: initData,
+          local: true,
           board,
           mode,
           join: board ? "" : invite,
@@ -362,6 +506,7 @@
         group = s.group || "";
         return;
       }
+      clearTimeout(connectionTimer);
       if (s.phase === "board") {
         phase = "board";
         $("tip").textContent = "";
@@ -370,75 +515,85 @@
         list("table", s.top);
         return;
       }
-      const me = s.players.find((p) => p.id === s.me);
-      const controlsChanged =
-        phase !== s.phase ||
-        s.pause !== state?.pause ||
-        me.item !== state?.players.find((q) => q.id === s.me)?.item;
-      cues(state, s, me);
-      state = s;
-      mode = s.mode;
-      nowAt = performance.now();
-
-      const changed = phase !== s.phase;
-      phase = s.phase;
-      if (phase === "wait") {
-        if (changed) screen("ndLobby");
-        $("waiting").textContent =
-          modes[mode] +
-          " · " +
-          s.players.length +
-          "/" +
-          (mode === "race" ? 6 : 8);
-        list(
-          "members",
-          s.players.map((p) => [p.n, cars[p.c]]),
-        );
-        $("go").hidden = !s.host;
-        $("go").disabled = s.players.length < 2;
-        $("tip").textContent = s.host
-          ? s.players.length < 2
-            ? "Kamida ikki o‘yinchi kerak."
-            : "Tayyor bo‘lsangiz, start bering."
-          : "Xona egasi start beradi.";
-        $("shareRace").textContent = base + "?startapp=ndr_" + s.code;
-      } else if (phase === "end") {
-        cancelAnimationFrame(frame);
-        sound(0);
-        invite = "";
-        screen("ndEnd");
-        if (mode === "solo" && me.score > best())
-          mkStore.setItem(localKey, String(me.score));
-        $("summary").textContent =
-          mode === "solo"
-            ? "Natija · " + me.score
-            : "G‘olib · " + s.players[0].n;
-        list(
-          "podium",
-          s.players.map((p) => [
-            p.n,
-            mode === "solo" ? p.score : Math.floor(p.d) + " m",
-          ]),
-        );
-      } else {
-        if (changed) {
-          pausedFrame = false;
-          viewId = null;
-          lastTime = 0;
-          screen("ndGame");
-          cancelAnimationFrame(frame);
-          render();
-        }
-        if (controlsChanged) {
-          $("pause").hidden = mode !== "solo";
-          $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-          $("power").hidden = mode !== "survival";
-          $("power").disabled = !me.item;
-          $("power").textContent = icons[me.item] || "—";
-        }
-        sound(phase === "run" && me.hp && !s.pause ? me.speed : 0);
+      if (s.phase === "track") {
+        course.push(...s.rows);
+        return;
       }
+      if (s.local) {
+        startLocal(s);
+        return;
+      }
+      if (s.phase === "end") stopLocal();
+      display(s);
     };
+  }
+  function display(s) {
+    const me = s.players.find((p) => p.id === s.me);
+    const controlsChanged =
+      phase !== s.phase ||
+      s.pause !== state?.pause ||
+      me.item !== state?.players.find((q) => q.id === s.me)?.item;
+    cues(state, s, me);
+    state = s;
+    mode = s.mode;
+    nowAt = performance.now();
+
+    const changed = phase !== s.phase;
+    phase = s.phase;
+    if (phase === "wait") {
+      if (changed) screen("ndLobby");
+      $("waiting").textContent =
+        modes[mode] +
+        " · " +
+        s.players.length +
+        "/" +
+        (mode === "race" ? 6 : 8);
+      list(
+        "members",
+        s.players.map((p) => [p.n, cars[p.c]]),
+      );
+      $("go").hidden = !s.host;
+      $("go").disabled = s.players.length < 2;
+      $("tip").textContent = s.host
+        ? s.players.length < 2
+          ? "Kamida ikki o‘yinchi kerak."
+          : "Tayyor bo‘lsangiz, start bering."
+        : "Xona egasi start beradi.";
+      $("shareRace").textContent = base + "?startapp=ndr_" + s.code;
+    } else if (phase === "end") {
+      cancelAnimationFrame(frame);
+      sound(0);
+      invite = "";
+      screen("ndEnd");
+      if (mode === "solo" && me.score > best())
+        mkStore.setItem(localKey, String(me.score));
+      $("summary").textContent =
+        mode === "solo" ? "Natija · " + me.score : "G‘olib · " + s.players[0].n;
+      list(
+        "podium",
+        s.players.map((p) => [
+          p.n,
+          mode === "solo" ? p.score : Math.floor(p.d) + " m",
+        ]),
+      );
+    } else {
+      if (changed) {
+        pausedFrame = false;
+        viewId = null;
+        lastTime = 0;
+        screen("ndGame");
+        cancelAnimationFrame(frame);
+        render();
+      }
+      if (controlsChanged) {
+        $("pause").hidden = mode !== "solo";
+        $("pause").textContent = s.pause ? "▶" : "Ⅱ";
+        $("power").hidden = mode !== "survival";
+        $("power").disabled = !me.item;
+        $("power").textContent = icons[me.item] || "—";
+      }
+      sound(phase === "run" && me.hp && !s.pause ? me.speed : 0);
+    }
   }
   for (const key of Object.keys(modes))
     $(key).onclick = () => {
@@ -474,8 +629,20 @@
     right: "R",
     power: "use",
     pause: "pause",
-  }))
-    $(id).onclick = () => send(cmd);
+  })) {
+    const btn = $(id);
+    if (id === "left" || id === "right") {
+      btn.onpointerdown = (e) => {
+        if (e.button === 0) {
+          e.preventDefault();
+          send(cmd);
+        }
+      };
+      btn.onclick = (e) => {
+        if (e.detail === 0) send(cmd);
+      };
+    } else btn.onclick = () => send(cmd);
+  }
   let touch;
   road.onpointerdown = (e) => {
     touch = e.clientX;
@@ -833,7 +1000,7 @@
         g.drawImage(scenery, 0, y);
       g.restore();
     }
-    if (weather === 3) {
+    if (weather === 3 && !lowPower) {
       for (let i = 0; i < 21; i++) {
         const t = (ts / 930 + i * 0.313) % 1;
         g.strokeStyle = "rgba(147,215,255," + 0.4 * (1 - t) + ")";
@@ -861,7 +1028,7 @@
     for (const s of [-1, 1]) {
       g.drawImage(tail, s * 23 - 26, h - 4);
       if (own && weather === 3 && !state.pause && phase === "run") {
-        for (let j = 0; j < (small ? 16 : 38); j++) {
+        for (let j = 0; j < (lowPower ? 6 : small ? 16 : 38); j++) {
           const t = rnd();
           box(
             g,
@@ -975,6 +1142,11 @@
       label(g, icons[k], x, y + 10, 29);
     }
   }
+  const heart = new Path2D("M0 14 C-25 -3 -7 -17 0 -7 C7 -17 25 -3 0 14");
+  let slowFrames = 0,
+    lowPower =
+      navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
+  let drawnX = 1;
   let distance = 0,
     viewId,
     pausedFrame = false;
@@ -990,20 +1162,30 @@
       ts = performance.now();
     if (document.hidden || (s.pause && pausedFrame)) return;
     const elapsed = ts - lastTime;
-    if (elapsed < 30) return;
+    if (elapsed < (lowPower ? 30 : 15)) return;
+    if (!lowPower && !s.pause && elapsed < 200) {
+      slowFrames = Math.max(0, slowFrames + (elapsed > 38 ? 2 : -1));
+      if (slowFrames >= 22) lowPower = true;
+    }
     pausedFrame = s.pause;
     lastTime = ts;
+    if (p.id !== viewId) drawnX = p.x;
+    const step = Math.min(elapsed, 60) * 0.006;
+    drawnX += Math.max(-step, Math.min(step, p.x - drawnX));
     if (!s.pause) {
       tilt =
         phase === "count"
           ? 0
-          : Math.max(-0.31, Math.min(0.31, tilt * 0.79 + (p.x - lastX) * 0.49));
-      lastX = p.x;
+          : Math.max(
+              -0.31,
+              Math.min(0.31, tilt * 0.79 + (drawnX - lastX) * 0.49),
+            );
+      lastX = drawnX;
     }
     // Bridge short gaps between server packets, never predict hits or scores.
     const playing = phase === "run" && !s.pause;
     const velocity = p.speed / 3.6;
-    const target = p.d + Math.min(0.2, (ts - nowAt) / 1000) * velocity;
+    const target = p.d + Math.min(0.5, (ts - nowAt) / 1000) * velocity;
     if (
       !playing ||
       p.id !== viewId ||
@@ -1015,7 +1197,7 @@
       const projected = distance + (velocity * elapsed) / 1000;
       distance = Math.max(
         distance,
-        Math.min(p.d + 0.2 * velocity, projected + (target - projected) * 0.32),
+        Math.min(p.d + 0.5 * velocity, projected + (target - projected) * 0.32),
       );
     }
     viewId = p.id;
@@ -1051,7 +1233,7 @@
       label(g, q.n.slice(0, 9), x, y - 79, 18);
       label(g, "♥".repeat(q.hp), x, y - 59, 17, "#ff606d");
     });
-    const x = lane(p.x);
+    const x = lane(drawnX);
     if (p.fx.includes("shield") || p.fx.includes("safe")) {
       circle(g, x, center, 67, "#3fdcff33");
       g.strokeStyle = "#76ffed";
@@ -1075,7 +1257,7 @@
         g.strokeStyle = ["#90c3e542", "#a1cdee29", "#8abded52"][j];
         g.lineWidth = 1 + j * 0.23;
         g.beginPath();
-        for (let a = 0; a < (small ? 24 : 48); a++) {
+        for (let a = 0; a < (lowPower ? 12 : small ? 24 : 48); a++) {
           const y = ((a * 199 + j * 71 + ts * (0.68 + 0.14 * j)) % 1080) - 50,
             x = (a * 223 + j * 43 - y * 0.36 + 720) % 680;
           g.moveTo(x, y);
@@ -1110,7 +1292,7 @@
         j < me.hp
           ? grad(g, 0, -9, 0, 15, "#ff7775", "#ff343a", "#da0b26")
           : "#45506a";
-      g.fill(new Path2D("M0 14 C-25 -3 -7 -17 0 -7 C7 -17 25 -3 0 14"));
+      g.fill(heart);
       g.restore();
     }
     const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -1160,9 +1342,22 @@
       "#ffcb56",
       "left",
     );
+    if (
+      phase === "run" &&
+      !s.pause &&
+      ((!solo && ts - nowAt > 600) || (solo && !course.length))
+    ) {
+      label(g, "Internet sekin…", 300, 168, 25, "#ffca6b");
+    }
     if (phase === "count" || s.pause) {
       box(g, 0, 0, 600, 1000, "#0610268f");
-      label(g, s.pause ? "Pauza" : String(s.count), 300, 515, 78);
+      label(
+        g,
+        solo?.done ? "Natija…" : s.pause ? "Pauza" : String(s.count),
+        300,
+        515,
+        78,
+      );
     }
   }
   window.openDrive = () => home();
