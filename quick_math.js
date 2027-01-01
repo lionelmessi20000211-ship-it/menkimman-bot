@@ -4,7 +4,10 @@
   const group = telegramStartParam.startsWith("mathg_")
     ? telegramStartParam.slice(6)
     : "";
-  let dispose;
+  let dispose,
+    invitation = telegramStartParam.startsWith("mathd_")
+      ? telegramStartParam.slice(6)
+      : "";
   for (const event of ["clubexit", "close"])
     shell.addEventListener(event, () => dispose?.());
   function question(seed, i) {
@@ -55,13 +58,33 @@
  li{padding:9px;border-bottom:1px solid #704258;overflow-wrap:anywhere;text-align:left}
  #status{color:#ffd597;font-size:13px}#status:empty{display:none}
  @media(max-height:570px){article{min-height:110px}svg{display:none}main{padding:10px}}
+ #duel,#find,#ready,#invite,#again{background:#92f0d9;color:#1e2131;font-weight:900;margin-top:12px}
+ #duelPanel{padding:10px 0}#duelPanel button{margin-top:12px}
+ #versus{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+ #versus div{min-width:0;padding:12px 5px;background:#331f36;border-radius:15px;color:#96f8db}
+ #versus div:last-child{color:#ffbb83}
+ #versus span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #versus b{font-size:30px}#dTitle{font-size:clamp(24px,7.2vw,36px);margin-top:24px}
+ #dBar{height:7px;background:#72405b;overflow:hidden;border-radius:6px;margin:18px auto 4px}
+ #dFill{height:100%;background:#87efd6;transform-origin:left}
+ #dKeys button{display:block;background:#ffd381;color:#32192c;font-size:26px;min-height:52px}
+ #dKeys .chosen{background:#84f4ce;opacity:1}
+ #leave{background:transparent;border:0;color:#eabfb9}
  </style>
  <main><nav><span>Ball <strong id="score">0</strong></span><span>Rekord <strong id="best">…</strong></span></nav>
  <section id="game"><article>
  <svg viewBox="0 0 140 120" aria-hidden="true"><g stroke="#160e20" stroke-width="5" stroke-linejoin="round"><path d="M37 71Q9 85 10 48M103 71Q131 85 130 48" stroke="#ff976a" fill="none"/><rect x="28" y="6" width="84" height="108" rx="18" fill="#f48a60"/><rect x="29" y="6" width="82" height="99" rx="16" fill="#ffbc72"/><rect x="38" y="17" width="64" height="37" rx="10" fill="#331f36"/><path id="face" d="M52 30v6m36-6v6M63 38q7 9 14 0" stroke-linecap="round" stroke="#9ffae1" fill="none"/><path d="M41 68h59m-59 20h40" stroke-width="13" stroke-dasharray="15 7"/><rect x="85" y="81" width="15" height="14" rx="4" fill="#88efd0" stroke-width="3"/></g></svg>
  <h2 id="sum">1+2=3</h2><p id="hint">Vaqt tugamasidan 1, 2 yoki 3 ni tanlang. Tezroq javobga ko‘proq ball!</p></article>
  <div id="play" hidden><div id="clock"><div id="bar"></div></div><div id="keys"><button>1</button><button>2</button><button>3</button></div></div>
- <section id="menu"><button id="go">Boshlash</button><footer><button id="rank">Reyting</button><button id="share">Taklif qilish</button></footer></section></section>
+ <section id="menu"><button id="go">Yakka o‘ynash</button><button id="duel">Duel · 1 × 1</button><footer><button id="rank">Reyting</button><button id="share">Taklif qilish</button></footer></section></section>
+ <section id="duelPanel" hidden>
+ <div id="versus"><div><span>Siz</span><b id="mine"></b></div>VS<div><span id="opponent"></span><b id="theirs"></b></div></div>
+ <h2 id="dTitle"></h2><p id="dDesc"></p>
+ <div id="dBar"><div id="dFill"></div></div>
+ <div id="dKeys"><button>1</button><button>2</button><button>3</button></div>
+ <button id="find">Raqib topish</button><button id="create">Do‘st bilan o‘ynash</button>
+ <button id="invite">Do‘stni taklif qilish</button><button id="ready">Tayyorman</button>
+ <button id="again">Yangi duel</button><button id="leave">Dueldan chiqish</button></section>
  <section id="board" hidden><h2>Reyting</h2><footer><button id="global">Umumiy</button><button id="local" hidden>Guruh</button></footer><p id="own"></p><ol></ol><p>Guruh reytingi uchun guruhda <b>/race math</b> yuboring.</p><button id="back">Qaytish</button></section>
  <p id="status" role="status"></p></main>`;
     const $ = (id) => root.getElementById(id);
@@ -139,7 +162,7 @@
       save();
     }
     async function save() {
-      $("go").disabled = true;
+      $("duel").disabled = $("go").disabled = true;
       $("rank").disabled = true;
       $("status").textContent = "Saqlanmoqda…";
       try {
@@ -153,13 +176,13 @@
         error(e);
       }
       if (active) {
-        $("go").disabled = $("rank").disabled = false;
+        $("duel").disabled = $("go").disabled = $("rank").disabled = false;
         $("go").textContent = pending ? "Qayta saqlash" : "Yana o‘ynash";
       }
     }
     $("go").onclick = async () => {
       if (pending) return save();
-      $("go").disabled = $("rank").disabled = true;
+      $("duel").disabled = $("go").disabled = $("rank").disabled = true;
       $("status").textContent = "Tayyorlanmoqda…";
       try {
         const data = await api("start");
@@ -175,7 +198,8 @@
       } catch (e) {
         error(e);
       }
-      if (active) $("rank").disabled = $("go").disabled = false;
+      if (active)
+        $("rank").disabled = $("duel").disabled = $("go").disabled = false;
     };
     Array.from($("keys").children).forEach(
       (b, i) => (b.onclick = () => answer(i + 1)),
@@ -232,11 +256,196 @@
       if (tg?.openTelegramLink) tg.openTelegramLink(url);
       else window.open(url, "_blank");
     };
+    let socket,
+      timer,
+      round = -1,
+      lastText,
+      inviteLink;
+    function quit() {
+      clearInterval(timer);
+      round = -1;
+      const old = socket;
+      socket = null;
+      old?.close();
+    }
+    function view(title, desc, buttons = []) {
+      clearInterval(timer);
+      round = -1;
+      $("dTitle").textContent = title;
+      $("dDesc").textContent = desc;
+      $("dKeys").hidden = true;
+      $("dBar").hidden = true;
+      for (const id of ["find", "create", "invite", "ready", "again"])
+        $(id).hidden = !buttons.includes(id);
+    }
+    function duelMenu() {
+      quit();
+      $("status").textContent = "";
+      $("game").hidden = root.querySelector("nav").hidden = true;
+      $("duelPanel").hidden = false;
+      $("versus").hidden = true;
+      view(
+        "Duel 1×1",
+        "10 ta misol · Har biriga 5 soniya. Birinchi to‘g‘ri javob 20 ball, ikkinchisi 10 ball. Xato javob 0 ball.",
+        ["find", "create"],
+      );
+    }
+    function clock(seconds, countdown) {
+      const expiry = performance.now() + seconds * 1000;
+      function draw() {
+        const left = Math.max(0, expiry - performance.now());
+        if (countdown)
+          $("dTitle").textContent = Math.ceil(left / 1000) || "Start!";
+        else
+          $("dFill").style.transform =
+            "scaleX(" + left / (seconds * 1000) + ")";
+        if (!left) {
+          clearInterval(timer);
+          round = -1;
+          disableKeys(true);
+        }
+      }
+      timer = setInterval(draw, 40);
+      draw();
+    }
+    function disableKeys(value) {
+      for (const key of $("dKeys").children) key.disabled = value;
+    }
+    function pick(value) {
+      if (round < 0 || socket?.readyState !== 1) return;
+      socket.send(JSON.stringify({ kind: "answer", value, round }));
+      round = -1;
+      disableKeys(true);
+      $("dKeys").children[value - 1].classList.add("chosen");
+      $("dDesc").textContent = "Javobingiz · " + value;
+    }
+    function connect(mode, code) {
+      quit();
+      view("Duel", "Ulanmoqda…");
+      const ws = (socket = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          location.host +
+          "/api/math/duel",
+      ));
+      ws.onopen = () => {
+        if (socket === ws)
+          ws.send(JSON.stringify({ auth: initData, mode, code }));
+      };
+      ws.onclose = () => {
+        if (socket === ws) {
+          quit();
+          view("Aloqa uzildi", "Internetni tekshiring.", ["again"]);
+        }
+      };
+      ws.onmessage = (e) => {
+        if (socket !== ws) return;
+        const d = JSON.parse(e.data);
+        if (d.kind === "error") {
+          quit();
+          return view("Duel", d.text, ["again"]);
+        }
+        const me = d.me,
+          opp = 1 - me;
+        $("versus").hidden = d.names.length < 2;
+        $("opponent").textContent = d.names[opp] || "";
+        $("mine").textContent = d.scores[me];
+        $("theirs").textContent = d.scores[opp];
+        if (d.kind === "lobby") {
+          if (d.names.length === 1) {
+            inviteLink = d.base + "?startapp=mathd_" + d.code;
+            view(
+              "Duel 1×1",
+              d.public
+                ? "Raqib qidirilmoqda…"
+                : "Do‘stingizga havolani yuboring.",
+              d.public ? [] : ["invite"],
+            );
+          } else {
+            const ready = d.ready.includes(me);
+            view(
+              "Raqib topildi",
+              ready
+                ? "Raqib tayyor bo‘lishini kuting…"
+                : "Ikkalangiz tayyor bo‘lgach, duel boshlanadi.",
+              ready ? [] : ["ready"],
+            );
+          }
+        } else if (d.kind === "countdown") {
+          view("", "Tayyorlaning!");
+          clock(d.seconds, true);
+        } else if (d.kind === "ask") {
+          lastText = d.text;
+          view(
+            d.text + "=?",
+            d.round + 1 + " / " + d.count + " · To‘g‘ri javobni tanlang",
+          );
+          round = d.round;
+          $("dKeys").hidden = $("dBar").hidden = false;
+          disableKeys(false);
+          for (const key of $("dKeys").children) key.classList.remove("chosen");
+          clock(d.seconds, false);
+        } else if (d.kind === "result") {
+          const delta = "Siz +" + d.gain[me] + " · Raqib +" + d.gain[opp];
+          const answer = lastText + "=" + d.target;
+          if (d.final) {
+            quit();
+            const diff = d.scores[me] - d.scores[opp];
+            view(
+              diff > 0
+                ? "Siz yutdingiz!"
+                : diff < 0
+                  ? "Raqib yutdi"
+                  : "Durang!",
+              answer + " · " + delta,
+              ["again"],
+            );
+          } else view(answer, delta);
+        } else if (d.kind === "left") {
+          quit();
+          view(
+            d.started && me !== d.left ? "Siz yutdingiz!" : "Duel tugadi",
+            me === d.left ? "Aloqa uzildi." : "Raqib chiqib ketdi.",
+            ["again"],
+          );
+        }
+      };
+    }
+    $("duel").onclick = $("again").onclick = duelMenu;
+    $("find").onclick = () => connect("find");
+    $("create").onclick = () => connect("create");
+    $("ready").onclick = () => {
+      if (socket?.readyState === 1)
+        socket.send(JSON.stringify({ kind: "ready" }));
+    };
+    $("invite").onclick = () => {
+      const url =
+        "https://t.me/share/url?url=" +
+        encodeURIComponent(inviteLink) +
+        "&text=" +
+        encodeURIComponent("1+2=3 · Duelga kir! Kim tezroq hisoblaydi?");
+      if (tg?.openTelegramLink) tg.openTelegramLink(url);
+      else window.open(url, "_blank");
+    };
+    $("leave").onclick = () => {
+      quit();
+      $("duelPanel").hidden = true;
+      $("game").hidden = root.querySelector("nav").hidden = false;
+    };
+    Array.from($("dKeys").children).forEach(
+      (button, i) => (button.onclick = () => pick(i + 1)),
+    );
+    if (invitation) {
+      duelMenu();
+      connect("join", invitation);
+      invitation = "";
+    }
     function key(e) {
+      if (round >= 0 && !e.repeat && /^[123]$/.test(e.key)) pick(+e.key);
       if (run && !e.repeat && /^[123]$/.test(e.key)) answer(+e.key);
     }
     document.addEventListener("keydown", key);
     dispose = () => {
+      quit();
       active = false;
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", key);
