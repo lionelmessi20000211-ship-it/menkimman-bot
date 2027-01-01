@@ -93,9 +93,18 @@
 <button id="leave">← Night Drive</button>`;
   $("driveLoading").hidden = true;
   const road = $("asphalt"),
-    g = road.getContext("2d"),
+    g = road.getContext("2d", { alpha: false }),
     garage = $("garage").getContext("2d");
+  // Keep world coordinates unchanged while limiting fill cost on phones.
+  const small = innerWidth <= 480 || navigator.deviceMemory <= 4;
+  if (small) {
+    road.width = 432;
+    road.height = 720;
+    g.scale(0.72, 0.72);
+  }
+  let record = 0;
   function screen(id) {
+    if (id === "ndGame") record = best();
     shell.classList.toggle("driving", id === "ndGame");
     shell.classList.toggle("surv", mode === "survival");
     $("leave").textContent = id === "ndGame" ? "Chiqish" : "← Night Drive";
@@ -251,11 +260,15 @@
   function climate(d) {
     return climates[Math.min(5, Math.floor(d / 820))];
   }
+  let lastSound;
   function sound(speed) {
     if (!master) return;
     const live = audible() && speed > 0,
       t = ac.currentTime;
     const p = state?.players.find((q) => q.id === state.me);
+    const key = live ? speed + ":" + p.c + ":" + climate(p.d) : "off";
+    if (lastSound === key) return;
+    lastSound = key;
     volume.gain.setTargetAtTime(live ? 0.14 : 0, t, 0.045);
     rainGain.setTargetAtTime(live && climate(p.d) === 3 ? 0.055 : 0, t, 0.06);
     roadGain.setTargetAtTime(live ? 0.018 + speed * 0.00018 : 0, t, 0.06);
@@ -358,6 +371,10 @@
         return;
       }
       const me = s.players.find((p) => p.id === s.me);
+      const controlsChanged =
+        phase !== s.phase ||
+        s.pause !== state?.pause ||
+        me.item !== state?.players.find((q) => q.id === s.me)?.item;
       cues(state, s, me);
       state = s;
       mode = s.mode;
@@ -405,15 +422,20 @@
         );
       } else {
         if (changed) {
+          pausedFrame = false;
+          viewId = null;
+          lastTime = 0;
           screen("ndGame");
           cancelAnimationFrame(frame);
           render();
         }
-        $("pause").hidden = mode !== "solo";
-        $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-        $("power").hidden = mode !== "survival";
-        $("power").disabled = !me.item;
-        $("power").textContent = icons[me.item] || "—";
+        if (controlsChanged) {
+          $("pause").hidden = mode !== "solo";
+          $("pause").textContent = s.pause ? "▶" : "Ⅱ";
+          $("power").hidden = mode !== "survival";
+          $("power").disabled = !me.item;
+          $("power").textContent = icons[me.item] || "—";
+        }
         sound(phase === "run" && me.hp && !s.pause ? me.speed : 0);
       }
     };
@@ -765,7 +787,7 @@
           grad(c, 53, 0, 547, 0, "#020813", col, col, col, col, col, "#020813"),
         );
         for (const x of [50, 543]) box(c, x, 0, 7, 740, "#8393a7");
-        for (let i = 0; i < 14000; i++)
+        for (let i = 0; i < 3200; i++)
           box(
             c,
             rnd() * 600,
@@ -839,7 +861,7 @@
     for (const s of [-1, 1]) {
       g.drawImage(tail, s * 23 - 26, h - 4);
       if (own && weather === 3 && !state.pause && phase === "run") {
-        for (let j = 0; j < 38; j++) {
+        for (let j = 0; j < (small ? 16 : 38); j++) {
           const t = rnd();
           box(
             g,
@@ -953,6 +975,9 @@
       label(g, icons[k], x, y + 10, 29);
     }
   }
+  let distance = 0,
+    viewId,
+    pausedFrame = false;
   let tilt = 0,
     lastX = 1,
     lastTime = 0;
@@ -963,7 +988,10 @@
       p = s.players.find((q) => q.id === s.view),
       me = s.players.find((q) => q.id === s.me),
       ts = performance.now();
-    if (ts - lastTime < 20) return;
+    if (document.hidden || (s.pause && pausedFrame)) return;
+    const elapsed = ts - lastTime;
+    if (elapsed < 30) return;
+    pausedFrame = s.pause;
     lastTime = ts;
     if (!s.pause) {
       tilt =
@@ -972,9 +1000,26 @@
           : Math.max(-0.31, Math.min(0.31, tilt * 0.79 + (p.x - lastX) * 0.49));
       lastX = p.x;
     }
-    const dt =
-      s.pause || phase !== "run" ? 0 : Math.min(0.1, (ts - nowAt) / 1000);
-    const d = p.d + (dt * p.speed) / 3.6,
+    // Bridge short gaps between server packets, never predict hits or scores.
+    const playing = phase === "run" && !s.pause;
+    const velocity = p.speed / 3.6;
+    const target = p.d + Math.min(0.2, (ts - nowAt) / 1000) * velocity;
+    if (
+      !playing ||
+      p.id !== viewId ||
+      elapsed > 250 ||
+      Math.abs(target - distance) > 14
+    ) {
+      distance = p.d;
+    } else {
+      const projected = distance + (velocity * elapsed) / 1000;
+      distance = Math.max(
+        distance,
+        Math.min(p.d + 0.2 * velocity, projected + (target - projected) * 0.32),
+      );
+    }
+    viewId = p.id;
+    const d = distance,
       rain = climate(d) === 3,
       snow = climate(d) === 4;
     street(d, ts);
@@ -1030,7 +1075,7 @@
         g.strokeStyle = ["#90c3e542", "#a1cdee29", "#8abded52"][j];
         g.lineWidth = 1 + j * 0.23;
         g.beginPath();
-        for (let a = 0; a < 48; a++) {
+        for (let a = 0; a < (small ? 24 : 48); a++) {
           const y = ((a * 199 + j * 71 + ts * (0.68 + 0.14 * j)) % 1080) - 50,
             x = (a * 223 + j * 43 - y * 0.36 + 720) % 680;
           g.moveTo(x, y);
@@ -1082,14 +1127,14 @@
     g.font = "900 62px Arial";
     g.fillStyle = "#fff";
     g.shadowColor = "#010812";
-    g.shadowBlur = 7;
+    g.shadowBlur = small ? 0 : 7;
     g.fillText(title, 300, 66, 302);
     g.shadowBlur = 0;
     if (mode === "solo") {
       label(g, "Rekord", 294, 105, 27, "white", "right");
       label(
         g,
-        fmt(Math.max(best(), me.score)),
+        fmt(Math.max(record, me.score)),
         307,
         105,
         28,
