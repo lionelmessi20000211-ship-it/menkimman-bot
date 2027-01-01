@@ -893,6 +893,7 @@
     }
   });
   shell.addEventListener("close", disconnect);
+  shell.addEventListener("clubexit", disconnect);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       sound(0);
