@@ -157,6 +157,9 @@ class QuickMath:
         return web.json_response(result)
 
     def install(self, app):
+        from math_duel import DuelHub
+        self.duels = DuelHub(self.club)
+        app.router.add_get("/api/math/duel", self.duels.socket)
         async def script(request):
             return web.FileResponse(ROOT/"quick_math.js",headers={"Cache-Control":"no-cache"})
         app.router.add_get("/quick_math.js",script)
