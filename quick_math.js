@@ -70,27 +70,34 @@
  #dKeys button{display:block;background:#ffd381;color:#32192c;font-size:26px;min-height:52px}
  #dKeys .chosen{background:#84f4ce;opacity:1}
  #leave{background:transparent;border:0;color:#eabfb9}
+ #teamPlay{margin-top:12px;background:#51354a;border-color:#ca8066;color:#ffdc9f}
+ #menu footer{margin-top:10px}
+ #versus small{color:#ff8292;font-size:17px;display:block;letter-spacing:3px}
+ #rev{background:#ffc56e;color:#301524}
+ #dTitle{overflow-wrap:anywhere}
+ @media(max-height:760px){article{min-height:140px}svg{height:70px}h2{margin-top:6px}main{padding:12px}}
  </style>
  <main><nav><span>Ball <strong id="score">0</strong></span><span>Rekord <strong id="best">…</strong></span></nav>
  <section id="game"><article>
  <svg viewBox="0 0 140 120" aria-hidden="true"><g stroke="#160e20" stroke-width="5" stroke-linejoin="round"><path d="M37 71Q9 85 10 48M103 71Q131 85 130 48" stroke="#ff976a" fill="none"/><rect x="28" y="6" width="84" height="108" rx="18" fill="#f48a60"/><rect x="29" y="6" width="82" height="99" rx="16" fill="#ffbc72"/><rect x="38" y="17" width="64" height="37" rx="10" fill="#331f36"/><path id="face" d="M52 30v6m36-6v6M63 38q7 9 14 0" stroke-linecap="round" stroke="#9ffae1" fill="none"/><path d="M41 68h59m-59 20h40" stroke-width="13" stroke-dasharray="15 7"/><rect x="85" y="81" width="15" height="14" rx="4" fill="#88efd0" stroke-width="3"/></g></svg>
  <h2 id="sum">1+2=3</h2><p id="hint">Vaqt tugamasidan 1, 2 yoki 3 ni tanlang. Tezroq javobga ko‘proq ball!</p></article>
  <div id="play" hidden><div id="clock"><div id="bar"></div></div><div id="keys"><button>1</button><button>2</button><button>3</button></div></div>
- <section id="menu"><button id="go">Yakka o‘ynash</button><button id="duel">Duel · 1 × 1</button><footer><button id="rank">Reyting</button><button id="share">Taklif qilish</button></footer></section></section>
+ <section id="menu"><button id="go">Yakka o‘ynash</button><button id="duel">Duel · 1 × 1</button><button id="teamPlay">Guruhda o‘ynash</button><footer><button id="rank">Reyting</button><button id="share">Taklif qilish</button></footer></section></section>
  <section id="duelPanel" hidden>
- <div id="versus"><div><span>Siz</span><b id="mine"></b></div>VS<div><span id="opponent"></span><b id="theirs"></b></div></div>
+ <div id="versus"><div><span>Siz</span><b id="mine"></b><small id="myHP"></small></div>VS<div><span id="opponent"></span><b id="theirs"></b><small id="theirHP"></small></div></div>
  <h2 id="dTitle"></h2><p id="dDesc"></p>
  <div id="dBar"><div id="dFill"></div></div>
  <div id="dKeys"><button>1</button><button>2</button><button>3</button></div>
  <button id="find">Raqib topish</button><button id="create">Do‘st bilan o‘ynash</button>
  <button id="invite">Do‘stni taklif qilish</button><button id="ready">Tayyorman</button>
- <button id="again">Yangi duel</button><button id="leave">Dueldan chiqish</button></section>
+ <button id="rev">Revansh</button><button id="again">Yangi duel</button><button id="leave">Dueldan chiqish</button></section>
  <section id="board" hidden><h2>Reyting</h2><footer><button id="global">Umumiy</button><button id="local" hidden>Guruh</button></footer><p id="own"></p><ol></ol><p>Guruh reytingi uchun guruhda <b>/race math</b> yuboring.</p><button id="back">Qaytish</button></section>
  <p id="status" role="status"></p></main>`;
     const $ = (id) => root.getElementById(id);
     let active = true,
       run = null,
       answers = [],
+      lastGain = 0,
       points = 0,
       q,
       start,
@@ -130,7 +137,13 @@
     function next() {
       q = question(run.seed, answers.length);
       $("sum").textContent = q.text + "=?";
-      $("hint").textContent = answers.length + 1 + "-misol";
+      $("hint").textContent =
+        answers.length +
+        1 +
+        "-misol · " +
+        (q.limit / 1000).toFixed(1) +
+        " s" +
+        (answers.length ? " · +" + lastGain : "");
       start = performance.now();
       tick();
     }
@@ -142,7 +155,8 @@
       if (n !== q.total) return end("Xato javob");
       cancelAnimationFrame(frame);
       answers.push([n, ms]);
-      points += 10 + Math.floor(((q.limit - ms) * 10) / q.limit);
+      lastGain = 10 + Math.floor(((q.limit - ms) * 10) / q.limit);
+      points += lastGain;
       $("score").textContent = points;
       const key = $("keys").children[n - 1];
       key.classList.add("hit");
@@ -158,7 +172,19 @@
       $("menu").hidden = false;
       $("sum").textContent = q.text + "=" + q.total;
       $("hint").textContent =
-        reason + " · " + answers.length + " ta to‘g‘ri javob";
+        reason +
+        " · " +
+        answers.length +
+        " ta to‘g‘ri javob" +
+        (answers.length
+          ? " · O‘rtacha " +
+            (
+              answers.reduce((sum, item) => sum + item[1], 0) /
+              answers.length /
+              1000
+            ).toFixed(2) +
+            " s"
+          : "");
       save();
     }
     async function save() {
@@ -245,6 +271,11 @@
       $("game").hidden = false;
       $("status").textContent = "";
     };
+    $("teamPlay").onclick = () => {
+      const url = (base || "https://t.me/menkimman1Bot") + "?startgroup=drive";
+      if (tg?.openTelegramLink) tg.openTelegramLink(url);
+      else window.open(url, "_blank", "noopener");
+    };
     $("share").onclick = () => {
       if (!base) return;
       const link = base + "?startapp=math" + (group ? "g_" + group : "");
@@ -275,7 +306,7 @@
       $("dDesc").textContent = desc;
       $("dKeys").hidden = true;
       $("dBar").hidden = true;
-      for (const id of ["find", "create", "invite", "ready", "again"])
+      for (const id of ["find", "create", "invite", "ready", "again", "rev"])
         $(id).hidden = !buttons.includes(id);
     }
     function duelMenu() {
@@ -286,7 +317,7 @@
       $("versus").hidden = true;
       view(
         "Duel 1×1",
-        "10 ta misol · Har biriga 5 soniya. Birinchi to‘g‘ri javob 20 ball, ikkinchisi 10 ball. Xato javob 0 ball.",
+        "3 ta jon · 500 ballgacha. Birinchi to‘g‘ri javob +20, ikkinchisi +10. Xato qilsangiz yoki vaqt tugasa, bir jon ketadi. Jonlar tugasa, yutqazasiz.",
         ["find", "create"],
       );
     }
@@ -294,6 +325,8 @@
       const expiry = performance.now() + seconds * 1000;
       function draw() {
         const left = Math.max(0, expiry - performance.now());
+        if (!countdown)
+          $("dFill").style.background = left < 700 ? "#ff637e" : "#87efd6";
         if (countdown)
           $("dTitle").textContent = Math.ceil(left / 1000) || "Start!";
         else
@@ -331,9 +364,14 @@
         if (socket === ws)
           ws.send(JSON.stringify({ auth: initData, mode, code }));
       };
+      let finished = false;
       ws.onclose = () => {
         if (socket === ws) {
           quit();
+          if (finished) {
+            $("rev").hidden = true;
+            return;
+          }
           view("Aloqa uzildi", "Internetni tekshiring.", ["again"]);
         }
       };
@@ -350,7 +388,16 @@
         $("opponent").textContent = d.names[opp] || "";
         $("mine").textContent = d.scores[me];
         $("theirs").textContent = d.scores[opp];
-        if (d.kind === "lobby") {
+        const hearts = (n) => "♥".repeat(n) + "♡".repeat(3 - n);
+        $("myHP").textContent = hearts(d.lives[me]);
+        $("theirHP").textContent = hearts(d.lives[opp]);
+        if (d.kind === "rematch") {
+          $("rev").hidden = d.requested === me;
+          $("dDesc").textContent =
+            d.requested === me
+              ? "Raqibning roziligi kutilmoqda…"
+              : "Raqib revansh taklif qildi!";
+        } else if (d.kind === "lobby") {
           if (d.names.length === 1) {
             inviteLink = d.base + "?startapp=mathd_" + d.code;
             view(
@@ -371,13 +418,20 @@
             );
           }
         } else if (d.kind === "countdown") {
+          finished = false;
           view("", "Tayyorlaning!");
           clock(d.seconds, true);
         } else if (d.kind === "ask") {
           lastText = d.text;
           view(
             d.text + "=?",
-            d.round + 1 + " / " + d.count + " · To‘g‘ri javobni tanlang",
+            d.sudden
+              ? "Hal qiluvchi misol!"
+              : d.round +
+                  1 +
+                  "-misol · " +
+                  d.seconds.toFixed(1) +
+                  " s · 500 ballgacha",
           );
           round = d.round;
           $("dKeys").hidden = $("dBar").hidden = false;
@@ -385,23 +439,25 @@
           for (const key of $("dKeys").children) key.classList.remove("chosen");
           clock(d.seconds, false);
         } else if (d.kind === "result") {
-          const delta = "Siz +" + d.gain[me] + " · Raqib +" + d.gain[opp];
+          const describe = (i) => (d.gain[i] ? "+" + d.gain[i] : "−1 ♥");
+          const delta = "Siz " + describe(me) + " · Raqib " + describe(opp);
           const answer = lastText + "=" + d.target;
           if (d.final) {
-            quit();
-            const diff = d.scores[me] - d.scores[opp];
+            finished = true;
             view(
-              diff > 0
-                ? "Siz yutdingiz!"
-                : diff < 0
-                  ? "Raqib yutdi"
-                  : "Durang!",
+              d.winner === me ? "Siz yutdingiz!" : "Raqib yutdi",
               answer + " · " + delta,
-              ["again"],
+              ["rev", "again"],
             );
-          } else view(answer, delta);
+          } else
+            view(answer, d.sudden ? "Hisob teng · Hal qiluvchi misol!" : delta);
         } else if (d.kind === "left") {
           quit();
+          if (finished) {
+            $("rev").hidden = true;
+            $("dDesc").textContent = "Raqib chiqib ketdi.";
+            return;
+          }
           view(
             d.started && me !== d.left ? "Siz yutdingiz!" : "Duel tugadi",
             me === d.left ? "Aloqa uzildi." : "Raqib chiqib ketdi.",
@@ -413,6 +469,10 @@
     $("duel").onclick = $("again").onclick = duelMenu;
     $("find").onclick = () => connect("find");
     $("create").onclick = () => connect("create");
+    $("rev").onclick = () => {
+      if (socket?.readyState === 1)
+        socket.send(JSON.stringify({ kind: "rematch" }));
+    };
     $("ready").onclick = () => {
       if (socket?.readyState === 1)
         socket.send(JSON.stringify({ kind: "ready" }));
