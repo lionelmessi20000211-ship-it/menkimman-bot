@@ -40,12 +40,12 @@ section{position:absolute;bottom:0;width:100%;background:linear-gradient(transpa
 h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);font-weight:500;line-height:1.45;color:#c7d3ef;margin:8px auto 15px;max-width:360px}
 #go{width:100%;color:#062435;background:linear-gradient(110deg,#99ffde,#19e6d2);font-size:18px;font-weight:800;box-shadow:0 0 24px #00ffd22b;height:52px;border-radius:17px}
 #extra{margin-top:9px;font-size:14px;height:40px}
-#buttons{display:flex;gap:7px;margin-top:8px}#buttons button{flex:1;font-size:14px;padding:0}
+#teamPlay{width:100%;margin-top:10px;background:#26234b;border-color:#8c7afb;height:43px}#buttons{display:flex;gap:7px;margin-top:8px}#buttons button{flex:1;font-size:14px;padding:0}
 [hidden]{display:none!important}section{max-height:95%;overflow:auto;touch-action:pan-y}
 #ranks{max-height:29vh;overflow:auto;touch-action:pan-y;font-size:14px;text-align:left;line-height:2;white-space:pre-line;margin:10px;background:#090b26e8;padding:8px;border-radius:12px;overflow-wrap:anywhere}
 #status{font-size:13px;color:#ffe292}button:disabled{opacity:.55}
 </style>
-<main><canvas id="field" width="880" height="1640" aria-label="Sakrash uchun bosib turing va qo‘yib yuboring"></canvas><nav><button id="sound" aria-label="Ovoz">♫</button><button id="pause" aria-label="Pauza">Ⅱ</button></nav><section id="panel"><h2 id="title"></h2><p id="desc"></p><button id="go"></button><button id="extra" hidden></button><div id="buttons"><button id="rank">Reyting</button><button id="invite">Taklif qilish</button></div>
+<main><canvas id="field" width="880" height="1640" aria-label="Sakrash uchun bosib turing va qo‘yib yuboring"></canvas><nav><button id="sound" aria-label="Ovoz">♫</button><button id="pause" aria-label="Pauza">Ⅱ</button></nav><section id="panel"><h2 id="title"></h2><p id="desc"></p><button id="go"></button><button id="extra" hidden></button><button id="teamPlay">Guruhda o‘ynash</button><div id="buttons"><button id="rank">Reyting</button><button id="invite">Taklif qilish</button></div>
 <div id="ranks" hidden></div><div id="status" role="status"></div></section></main>
 </html>`;
     root.append(style, frame);
@@ -316,6 +316,11 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
       }
     }
     $("rank").onclick = board;
+    $("teamPlay").onclick = () => {
+      const dest = link + "?startgroup=drive";
+      if (tg?.openTelegramLink) tg.openTelegramLink(dest);
+      else window.open(dest, "_blank", "noopener");
+    };
     $("invite").onclick = () => {
       const url = link + "?startapp=" + (group ? "njg_" + group : "nj");
       const dest =
@@ -410,7 +415,8 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
     function sheet(m, h, d, cta) {
       message("");
       $("ranks").hidden = true;
-      $("buttons").hidden = m === "pause" || m === "board";
+      $("teamPlay").hidden = $("buttons").hidden =
+        m === "pause" || m === "board";
       mode = m;
       owner = null;
       held = 0;

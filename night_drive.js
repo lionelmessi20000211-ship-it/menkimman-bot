@@ -123,7 +123,7 @@
 <div id="modesND" class="buttons"><button id="solo">Yakka o‘yin</button><button id="rush">Rush 60</button><button id="race">Poyga</button><button id="survival">Survival</button></div>
 <p id="hint"></p><div id="personal"></div>
 <button class="primary" id="launchDrive"></button>
-<button id="groupSend">Guruhga yuborish</button>
+<button id="groupSend">Guruhda o‘ynash</button>
 <button id="ranking">Reyting</button>
 <div class="small">Guruhda botga /race yuborish ham mumkin.</div>
 </div>
@@ -220,7 +220,7 @@
       : single()
         ? "▶ O‘ynash"
         : "Xona yaratish";
-    $("groupSend").hidden = !!invite || mode !== "solo";
+    $("groupSend").hidden = !!invite;
     $("ranking").hidden = !!invite;
     $("leave").hidden = !invite;
     $("mute").textContent = muted ? "🔇" : "🔊";

@@ -6,14 +6,14 @@ from urllib.parse import parse_qs
 
 from aiohttp import web, WSMsgType
 
-ROUNDS = 10
-SECONDS = 5
+GOAL = 500
+LIVES = 3
 COUNTDOWN = 3
-BREAK = 1.25
+BREAK = .75
 
 
 def problem(index):
-    terms = 2 + index // 3
+    terms = 2 + min(3, index // 6)
     while True:
         total = 1 + secrets.randbelow(3)
         text = str(total)
@@ -32,6 +32,18 @@ def awards(answers, target):
             for n, ms in (answers.get(i, (None, None)) for i in range(2))]
 
 
+def time_limit(index):
+    return (max(1400, 3500 - 85 * index) + 450 * min(index // 6, 3)) / 1000
+
+
+def winner(scores, lives):
+    if (lives[0] == 0) != (lives[1] == 0):
+        return 0 if lives[0] else 1
+    if (not any(lives) or max(scores) >= GOAL) and scores[0] != scores[1]:
+        return int(scores[1] > scores[0])
+    return None
+
+
 class Duel:
     def __init__(self, hub, public):
         self.hub = hub
@@ -40,6 +52,9 @@ class Duel:
         self.players = []
         self.names = []
         self.ready = set()
+        self.rematch = set()
+        self.finished = False
+        self.lives = [LIVES, LIVES]
         self.scores = [0, 0]
         self.round = -1
         self.done = False
@@ -51,7 +66,7 @@ class Duel:
             if not ws.closed:
                 try:
                     await ws.send_json(dict(kind=kind, me=i, names=self.names,
-                                            scores=self.scores, **kwargs))
+                                            scores=self.scores, lives=self.lives, **kwargs))
                 except ConnectionError:
                     pass
         await asyncio.gather(*(deliver(i, ws) for i, ws in enumerate(self.players)))
@@ -63,6 +78,18 @@ class Duel:
     async def receive(self, i, data):
         if self.done or not isinstance(data, dict):
             return
+        if self.finished:
+            if data.get('kind') == 'rematch':
+                self.rematch.add(i)
+                if len(self.rematch) == 2:
+                    self.finished = False
+                    self.rematch.clear()
+                    self.scores = [0, 0]
+                    self.lives = [LIVES, LIVES]
+                    self.task = self.hub.club.spawn(self.play())
+                else:
+                    await self.send('rematch', requested=i)
+            return
         if self.task is None and data.get('kind') == 'ready' and len(self.players) == 2:
             self.ready.add(i)
             if len(self.ready) == 2:
@@ -73,7 +100,7 @@ class Duel:
             n = data.get('value')
             elapsed = time.monotonic() - self.started
             if (data.get('round') == self.round and i not in self.answers
-                    and type(n) is int and 1 <= n <= 3 and elapsed < SECONDS):
+                    and type(n) is int and 1 <= n <= 3 and elapsed < self.limit):
                 self.answers[i] = (n, round(1000 * elapsed))
                 if len(self.answers) == 2:
                     self.both.set()
@@ -87,25 +114,33 @@ class Duel:
     async def play(self):
         await self.send('countdown', seconds=COUNTDOWN)
         await asyncio.sleep(COUNTDOWN)
-        for index in range(ROUNDS):
+        index = 0
+        sudden = False
+        while not self.done:
+            self.limit = time_limit(index)
             text, target = problem(index)
             self.answers = {}
             self.both.clear()
             self.round = index
             self.started = time.monotonic()
-            await self.send('ask', text=text, round=index, count=ROUNDS, seconds=SECONDS)
+            await self.send('ask', text=text, round=index, sudden=sudden, seconds=self.limit)
             try:
-                await asyncio.wait_for(self.both.wait(), max(0, SECONDS - (time.monotonic()-self.started)))
+                await asyncio.wait_for(self.both.wait(), max(0, self.limit - (time.monotonic()-self.started)))
             except asyncio.TimeoutError:
                 pass
             self.round = -1
             gain = awards(self.answers, target)
             self.scores = [a + b for a, b in zip(self.scores, gain)]
-            if index == ROUNDS - 1:
-                self.done = True
-            await self.send('result', target=target, gain=gain, final=self.done)
-            if not self.done:
-                await asyncio.sleep(BREAK)
+            self.lives = [max(0, hp - int(not pts)) for hp, pts in zip(self.lives, gain)]
+            won = winner(self.scores, self.lives)
+            sudden = won is None and (not any(self.lives) or max(self.scores) >= GOAL)
+            self.finished = won is not None
+            await self.send('result', target=target, gain=gain, final=won is not None,
+                            winner=won, sudden=sudden)
+            if won is not None:
+                return
+            index += 1
+            await asyncio.sleep(BREAK)
 
 
 class DuelHub:
@@ -159,6 +194,8 @@ class DuelHub:
                 if msg.type != WSMsgType.TEXT:
                     break
                 await room.receive(i, msg.json())
+                if room.task:
+                    expiry = time.monotonic() + 300
         except asyncio.TimeoutError:
             if not ws.closed:
                 await ws.send_json(dict(kind='error', text='Kutish vaqti tugadi.'))

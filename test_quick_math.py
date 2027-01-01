@@ -82,7 +82,7 @@ class MathServer(unittest.IsolatedAsyncioTestCase):
 
     async def test_shared_question(self):
         from unittest.mock import patch
-        with patch('math_duel.COUNTDOWN', .01), patch('math_duel.SECONDS', .25), patch('math_duel.ROUNDS', 1):
+        with patch('math_duel.COUNTDOWN', .01), patch('math_duel.time_limit', return_value=.25), patch('math_duel.LIVES', 1):
             a, _ = await self.duel(1, 'find')
             b, _ = await self.duel(2, 'find')
             await a.receive_json(timeout=2)
@@ -107,3 +107,24 @@ class MathServer(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(awards({0:(1,200),1:(1,200)},1),[20,20])
         self.assertEqual(awards({0:(3,200),1:(1,210)},1),[0,20])
         self.assertEqual(awards({},2),[0,0])
+
+    def test_lives_and_tie(self):
+        from math_duel import winner, time_limit
+        self.assertIsNone(winner([480,470],[1,2]))
+        self.assertEqual(winner([500,490],[1,2]),0)
+        self.assertEqual(winner([220,20],[0,1]),1)
+        self.assertEqual(winner([30,20],[0,0]),0)
+        self.assertIsNone(winner([30,30],[0,0]))
+        self.assertIsNone(winner([500,500],[1,1]))
+        self.assertLess(time_limit(50),time_limit(0))
+
+    async def test_group_menu(self):
+        for chat in [-10,-10,-15]:
+            await self.club.command(SimpleNamespace(text="/start@bot drive",
+                chat=SimpleNamespace(id=chat,type="supergroup")))
+            buttons=self.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+            self.assertEqual(len(buttons),3)
+            for (row,table,prefix) in zip(buttons,["boards","jump_boards","math_boards"],["ndg_","njg_","mathg_"]):
+                token=row[0].url.split("?startapp="+prefix)[1]
+                self.assertEqual(self.club.records.db.execute(
+                    f"SELECT chat FROM {table} WHERE token=?", (token,)).fetchone()[0],chat)
