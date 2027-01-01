@@ -476,6 +476,8 @@ class Arcade:
             )
 
     async def command(self, message):
+        if (getattr(message, "text", "") or "").split()[1:] == ["jump"]:
+            return await self.jump.command(message)
         if message.chat.type in ("group", "supergroup"):
             await self.card(message.chat.id, True)
         else:
@@ -807,6 +809,10 @@ class Arcade:
         return ws
 
     def install(self, app):
+        from neon_jump import NeonJump
+        self.jump = NeonJump(self)
+        self.jump.install(app)
+
         async def script(request):
             return web.FileResponse(
                 ROOT / "night_drive.js", headers={"Cache-Control": "no-cache"}
