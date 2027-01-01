@@ -3252,8 +3252,16 @@ async def build_top_text(lang: str = "uz") -> str:
     return f"🏆 <b>{bot_locale.panel(lang, 'Reyting (TOP-10 — Kuboklar bo‘yicha)')}</b>\n\n{body}"
 
 
+from night_drive import Arcade
+drive_club = Arcade(bot, verify_telegram_init_data, ensure_player_eligibility)
+dp.message.register(drive_club.command, Command("race"))
+
+
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    if message.chat.type in ("group","supergroup") and (message.text or "").split()[1:] == ["drive"]:
+        await drive_club.command(message)
+        return
     u = message.from_user
     record_user(u.id if u else None, u.full_name if u else None, u.username if u else None, started_bot=True)
 
@@ -4785,6 +4793,7 @@ async def api_language(request):
 
 async def start_web_server():
     app = web.Application(middlewares=[cors_middleware])
+    drive_club.install(app)
     asset_root = os.path.dirname(os.path.abspath(__file__))
     audio_root = os.path.join(asset_root, "audio")
     if os.path.isdir(audio_root):
