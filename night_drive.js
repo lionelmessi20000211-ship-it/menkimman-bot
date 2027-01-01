@@ -136,7 +136,7 @@
   function screen(id) {
     if (id === "ndGame") record = accountBest ?? 0;
     shell.classList.toggle("driving", id === "ndGame");
-    shell.classList.toggle("solo4", !!solo?.chase);
+    shell.classList.toggle("solo4", !!solo?.challenge);
     shell.classList.toggle("surv", mode === "survival");
     $("leave").textContent = id === "ndGame" ? "Chiqish" : "← Night Drive";
     for (const name of ["ndHome", "ndLobby", "ndGame", "ndEnd", "ndBoard"])
@@ -174,7 +174,7 @@
     $("hint").textContent = invite
       ? "Mashinani tanlang va do‘stlaringizga qo‘shiling."
       : {
-          solo: "Nitroni oling va kerakli paytda bosing. 20 soniya to‘qnashmasdan politsiyadan qoching — 400 ball!",
+          solo: "Bonusni oling va pastdagi tugma bilan ishlating. Ikkinchi bonus zaxirada saqlanadi.",
           race: "2–6 kishi. Bir xil yo‘lda eng uzoqqa borgan g‘olib.",
           survival:
             "2–8 kishi. Moy, chaqmoq va tumandan foydalaning. Oxirgi qolgan g‘olib.",
@@ -375,9 +375,9 @@
   function startLocal(initial) {
     accountBest = initial.best ?? accountBest;
     solo = {
-      chase: initial.chase,
+      challenge: true,
+      reserve: "",
       rival: initial.rival,
-      siren: 0,
       beat: 0,
       held: "",
       item: "",
@@ -446,7 +446,7 @@
   function advanceSolo(a) {
     const t = a.fx;
     if (!t.slip) a.lane += Math.sign(a.goal - a.lane);
-    const power = { nitro: 3, shield: 30, slow: 5, ghost: 4, wave: 1.6 };
+    const power = { nitro: 5, shield: 30, slow: 8, ghost: 7, wave: 3 };
     const use = a.use && a.item;
     a.batch += a.lane + (use ? 3 : 0);
     a.use = false;
@@ -456,9 +456,10 @@
     }
     if (use) {
       t[a.item] = power[a.item];
-      a.item = "";
+      a.item = a.reserve;
+      a.reserve = "";
     }
-    let v = Math.min(220, 82 + Math.floor(a.d / 180) * 8);
+    let v = Math.min(180, 76 + Math.floor(a.d / 230) * 8);
     if (t.nitro) v *= 1.28;
     if (t.slow || t.hole || t.slip) v *= 0.56;
     a.speed = v;
@@ -468,14 +469,14 @@
     a.points += delta * (t.double ? 4 : 2);
     a.steps++;
     const cycle = a.steps % 1200;
-    a.chasing = cycle >= a.chase && cycle < a.chase + 400;
-    a.tunnel = cycle >= a.chase + 420 && cycle < a.chase + 600;
+    a.tunnel = cycle >= 700 && cycle < 910;
     function notice(text) {
       a.note = text;
-      a.until = a.steps + 27;
+      a.until = a.steps + 46;
     }
     if (a.d >= course[0][0]) {
-      const [, items] = course.shift();
+      const [at, items] = course.shift();
+      if (t.wave) a.cleared = at;
       let near = false,
         crash = false;
       for (const [x, k] of items) {
@@ -484,14 +485,22 @@
           if (gap < 0.48) {
             if (k === "repair") a.hp = Math.min(3, a.hp + 1);
             else if (!a.item) a.item = k;
+            else if (!a.reserve) {
+              a.reserve = k;
+              notice("Zaxiraga olindi");
+            } else {
+              notice("Bonus joylari to‘la");
+              continue;
+            }
+            a.picked = [at, x];
           }
           continue;
         }
         if (gap < 0.48) {
           crash = true;
-          if (t.ghost || t.wave) break;
+          if (t.wave) break;
+          if (t.ghost) break;
           a.combo = 0;
-          if (a.chasing) a.caught = true;
           if (k === "hole" || k === "oil") {
             if (t.shield) delete t.shield;
             else t[k === "hole" ? "hole" : "slip"] = 0.55;
@@ -518,13 +527,6 @@
         a.points += 15 * mult;
         notice("Yaqin o‘tish ×" + mult + "   +" + 15 * mult);
       }
-    }
-    if (cycle === a.chase + 399) {
-      if (!a.caught) {
-        a.points += 400;
-        notice("Qutuldingiz!  +400");
-      } else notice("Ta’qib tugadi");
-      a.caught = false;
     }
     if (a.hp === 1 && !a.rescued) {
       if (++a.life >= 240) {
@@ -572,7 +574,7 @@
         JSON.stringify({
           auth: initData,
           local: true,
-          version: 4,
+          version: 5,
           board,
           mode,
           join: board ? "" : invite,
@@ -610,7 +612,7 @@
         return;
       }
       if (s.local) {
-        if (!s.chase) {
+        if (s.version !== 5) {
           home("Serverni yangilang va o‘yinni qayta oching.");
           return;
         }
@@ -621,7 +623,66 @@
       display(s);
     };
   }
+  // The server and local simulation discard rows at impact. Keep a separate
+  // bounded visual history until the rearmost sprite is clear of the viewport.
+  const visualRows = new Map();
+  let camera;
+  const scaleY = 6.6;
+  function syncRoad(s) {
+    const p = s.players.find((q) => q.id === s.view);
+    if (!p) return;
+    if (camera !== s.view || phase !== s.phase) visualRows.clear();
+    // Suppress collected multiplayer pickups, leaving adjacent traffic intact.
+    if (!solo && camera === s.view && phase === s.phase) {
+      const prev = state?.players.find((q) => q.id === p.id);
+      if (prev && p.d >= prev.d)
+        for (const [at, items] of visualRows) {
+          if (at > prev.d && at <= p.d) {
+            const x =
+              prev.x + ((p.x - prev.x) * (at - prev.d)) / (p.d - prev.d);
+            visualRows.set(
+              at,
+              items.filter(
+                ([lane, k]) =>
+                  Math.abs(lane - x) >= 0.48 ||
+                  !(
+                    names[k] ||
+                    ["repair", "attack", "bolt", "fog", "double"].includes(k)
+                  ),
+              ),
+            );
+          }
+        }
+    }
+    camera = s.view;
+    for (const row of s.rows)
+      if (!visualRows.has(row[0])) visualRows.set(row[0], row[1]);
+    for (const at of visualRows.keys())
+      if (at < p.d - 95 || at > p.d + 220) visualRows.delete(at);
+    if (solo?.cleared) {
+      const at = solo.cleared;
+      if (visualRows.has(at))
+        visualRows.set(
+          at,
+          visualRows.get(at).filter(([, k]) => names[k] || k === "repair"),
+        );
+      solo.cleared = null;
+    }
+    if (solo?.picked) {
+      const [at, x] = solo.picked;
+      const items = visualRows.get(at);
+      if (items)
+        visualRows.set(
+          at,
+          items.filter(
+            ([lane, k]) => lane !== x || (!names[k] && k !== "repair"),
+          ),
+        );
+      solo.picked = null;
+    }
+  }
   function display(s) {
+    syncRoad(s);
     const me = s.players.find((p) => p.id === s.me);
     const controlsChanged =
       phase !== s.phase ||
@@ -683,9 +744,9 @@
       if (controlsChanged) {
         $("pause").hidden = mode !== "solo";
         $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-        $("power").hidden = mode !== "survival" && !solo?.chase;
+        $("power").hidden = mode !== "survival" && !solo?.challenge;
         $("power").disabled = !me.item;
-        $("power").textContent = solo?.chase
+        $("power").textContent = solo?.challenge
           ? names[me.item] || "Bonus"
           : icons[me.item] || "—";
       }
@@ -1083,9 +1144,9 @@
           }
       });
     }
-    for (let y = ((d * 8) % 740) - 740; y < 1000; y += 740)
+    for (let y = ((d * scaleY) % 740) - 740; y < 1000; y += 740)
       g.drawImage(tile, 0, Math.floor(y));
-    for (let y = ((d * 8) % 146) - 146; y < 1000; y += 146)
+    for (let y = ((d * scaleY) % 146) - 146; y < 1000; y += 146)
       for (const x of [220, 380]) box(g, x - 2.7, y, 5.4, 71, "#ecf4ff", 1);
     for (const s of [1, -1]) {
       g.save();
@@ -1093,7 +1154,7 @@
         g.translate(600, 0);
         g.scale(-1, 1);
       }
-      for (let y = ((d * 8) % 370) - 370; y < 1000; y += 370)
+      for (let y = ((d * scaleY) % 370) - 370; y < 1000; y += 370)
         g.drawImage(scenery, 0, y);
       g.restore();
     }
@@ -1104,7 +1165,7 @@
         g.beginPath();
         g.ellipse(
           68 + ((i * 131) % 472),
-          (i * 67 + d * 8) % 1000,
+          (i * 67 + d * scaleY) % 1000,
           t * 14,
           t * 5,
           0,
@@ -1150,11 +1211,6 @@
   };
   function alerts(a) {
     if (!master || !audible() || a.pause || a.done) return;
-    if (a.chasing && a.steps >= a.siren) {
-      tone(570, 960, 0.38, 0.055);
-      tone(880, 470, 0.66, 0.025);
-      a.siren = a.steps + 20;
-    }
     if (a.hp === 1 && a.steps >= a.beat) {
       tone(92, 46, 0.24, 0.21);
       a.beat = a.steps + 14;
@@ -1165,7 +1221,7 @@
       a.held = a.item;
     }
   }
-  function chaseScene(a, x, y) {
+  function raceEffects(a, x, y) {
     const t = a.steps;
     if (!lowPower && (a.fx.nitro || a.combo >= 2)) {
       for (let i = 0; i < 18; i++) {
@@ -1181,18 +1237,6 @@
         );
       }
     }
-    if (a.chasing) {
-      const blue = t % 10 < 5,
-        px = 300 + Math.sin(t * 0.052) * 108;
-      const py = y + 134 + Math.sin(t * 0.08) * 9;
-      drawCar(px, py, 2, 1.02, 0);
-      for (const side of [-1, 1]) {
-        const col = side < 0 === blue ? "#2589ff" : "#ff193e";
-        halo(g, px + side * 13, py, 55, col + "ce");
-        box(g, px + side * 14 - 11, py - 6, 22, 12, col, 3);
-        box(g, side < 0 ? 0 : 593, 0, 7, 1000, col);
-      }
-    }
     const rival = a.rival;
     if (rival?.trace?.length && a.points <= rival.score) {
       const tick = t / 10,
@@ -1203,7 +1247,7 @@
         const f = tick - i,
           dx = lane(prev[1] + f * (r[1] - prev[1])),
           gap = prev[0] + f * (r[0] - prev[0]) - a.d;
-        const dy = y - Math.min(465, Math.max(-140, gap * 8));
+        const dy = y - Math.min(465, Math.max(-140, gap * scaleY));
         g.save();
         g.globalAlpha = 0.31;
         drawCar(dx, dy, rival.car, 0.92);
@@ -1215,7 +1259,7 @@
       g.strokeStyle = "#8afffc";
       g.lineWidth = 5;
       g.beginPath();
-      g.arc(x, y, 50 + (1.6 - a.fx.wave) * 300, 0, 7);
+      g.arc(x, y, 50 + ((3 - a.fx.wave) % 1) * 300, 0, 7);
       g.stroke();
     }
   }
@@ -1227,7 +1271,7 @@
       box(g, 0, 0, 600, 1000, shade);
       for (let i = 0; i < 6; i++)
         for (const side of [22, 563])
-          box(g, side, (i * 176 + a.d * 8) % 1056, 15, 42, "#ffe9a2", 6);
+          box(g, side, (i * 176 + a.d * scaleY) % 1056, 15, 42, "#ffe9a2", 6);
     }
     if (a.hp === 1) {
       const r = "#ff1833" + (a.steps % 14 < 7 ? "94" : "40");
@@ -1240,33 +1284,30 @@
         grad(g, 0, 0, 600, 0, r, "#ff001100", "#ff001100", "#ff001100", r),
       );
     }
-    const cycle = a.steps % 1200;
-    let tip = a.chasing
-      ? "TA’QIB  " +
-        Math.ceil((a.chase + 400 - cycle) / 20) +
-        " s  ·  " +
-        (a.caught ? "Ehtiyot bo‘ling" : "+400 ball")
-      : a.tunnel
-        ? "TUNNEL"
-        : a.item
-          ? names[a.item] + " tayyor · pastda bosing"
-          : a.steps < 60
-            ? "Nitroni oling"
-            : a.combo
-              ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo]
-              : "Yaqin o‘ting · combo yig‘ing";
+    let tip = a.tunnel
+      ? "TUNNEL"
+      : a.item
+        ? names[a.item] + " tayyor · pastda bosing"
+        : a.steps < 60
+          ? "Nitroni oling"
+          : a.combo
+            ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo]
+            : "Yaqin o‘ting · combo yig‘ing";
+    if (a.reserve)
+      label(g, "Zaxira · " + names[a.reserve], 300, 790, 19, "#9effdf");
+    if (a.item === "nitro" && a.steps < 68) tip = "Nitroni bosing!";
+    if (a.fx.ghost) tip = "Arvoh · " + Math.ceil(a.fx.ghost) + " s";
+    if (a.fx.wave) tip = "Zarba · " + Math.ceil(a.fx.wave) + " s";
+    if (a.fx.slow) tip = "Sekinlatish · " + Math.ceil(a.fx.slow) + " s";
+    if (a.fx.nitro) tip = "NITRO · " + Math.ceil(a.fx.nitro) + " s";
+    if (a.until > a.steps) tip = a.note;
     if (a.hp === 1 && !a.rescued)
       tip = "Jon uchun " + Math.ceil((240 - a.life) / 20) + " s chidang";
-    if (a.until > a.steps) tip = a.note;
-    if (a.item && a.steps < 68) tip = "Nitroni bosing!";
-    if (a.fx.ghost) tip = "Arvoh · " + Math.ceil(a.fx.ghost) + " s";
-    if (a.fx.wave) tip = "Zarba!";
-    if (a.fx.nitro) tip = "NITRO · " + Math.ceil(a.fx.nitro) + " s";
     box(g, 130, 119, 340, 38, "#001127df", 16);
-    label(g, tip, 300, 146, 21, a.chasing ? "#ffae7f" : "#70ffda");
+    label(g, tip, 300, 146, 21, "#70ffda");
     const r = a.rival;
     const diff = (r ? r.score : record) - me.score;
-    if ((r || record > 0) && !a.chasing) {
+    if (r || record > 0) {
       const who = r ? r.name.slice(0, 12) : "Rekord";
       label(
         g,
@@ -1283,14 +1324,10 @@
     }
   }
   function obstacle(x, y, k) {
-    if (k === "block") {
-      obstacle(x, y, "barrier");
-      box(g, x - 54, y - 4, 108, 17, "#084588");
-      label(g, "POLITSIYA", x, y + 10, 14);
-      return;
-    }
     if (k === "crate") {
-      if (y < 470) drawCar(x, y - 61 - Math.max(0, y - 145) * 0.46, 1, 1.27);
+      // After dropping the crate the van pulls ahead and leaves at the top.
+      const vanY = y - 72 - Math.max(0, y - 160) ** 2 * 0.0026;
+      if (vanY > -170) drawCar(x, vanY, 1, 1.27);
       box(g, x - 32, y - 28, 64, 56, "#a6511a", 4);
       box(g, x - 27, y - 24, 54, 48, "#ed9942");
       box(g, x - 6, y - 25, 12, 50, "#8a3c14");
@@ -1469,21 +1506,33 @@
       snow = climate(d) === 4;
     street(d, ts);
     const center = mode === "solo" ? 721 : 651;
-    for (const [at, items] of s.rows) {
+    for (const [at, items] of visualRows) {
       const gap = at - d,
-        y = center - gap * 8;
+        y = center - gap * scaleY;
+      if (y < -175 || y > 1170) continue;
       for (const [target, k, from] of items) {
         const shift = Math.min(1, Math.max(0, (gap - 25) / 34));
         let ox = lane(target + (from - target) * shift);
-        if (solo?.fx.wave && !names[k] && gap < 42)
-          ox += (ox < lane(drawnX) ? -1 : 1) * (42 - gap) * 14;
+        if (
+          solo?.fx.wave &&
+          !names[k] &&
+          k !== "repair" &&
+          gap < 42 &&
+          gap >= -4
+        ) {
+          // Displace only obstacles the active wave can actually clear.
+          if (gap <= (solo.fx.wave * p.speed) / 3.6) {
+            const dir = target === 0 ? -1 : 1;
+            ox += dir * (42 - gap) * 14;
+          }
+        }
         obstacle(ox, y, k);
         if (k === "train" && gap > 42)
           label(g, "⚠", lane(target), 158, 33, "#ffb957");
       }
     }
     for (const [x, at] of s.oil)
-      obstacle(lane(x), center - (at - d) * 8, "oil");
+      obstacle(lane(x), center - (at - d) * scaleY, "oil");
     const others = s.players.filter((q) => q.hp && q !== p);
     others.forEach((q, i) => {
       const diff = q.d - p.d,
@@ -1500,7 +1549,7 @@
       label(g, "♥".repeat(q.hp), x, y - 59, 17, "#ff606d");
     });
     const x = lane(drawnX);
-    if (solo?.chase) chaseScene(solo, x, center);
+    if (solo?.challenge) raceEffects(solo, x, center);
     if (p.fx.includes("shield") || p.fx.includes("safe")) {
       circle(g, x, center, 67, "#3fdcff33");
       g.strokeStyle = "#76ffed";
@@ -1544,7 +1593,7 @@
           2,
           "#fff9",
         );
-    if (solo?.chase) challengeHUD(solo, me, x);
+    if (solo?.challenge) challengeHUD(solo, me, x);
     if (weather === 5 || p.fx.includes("fog"))
       box(g, 0, 0, 600, 590, grad(g, 0, 0, 0, 590, "#b9cbdcee", "#b9cbdd00"));
     box(
