@@ -62,3 +62,48 @@ class MathServer(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     replay(seed,[item])
             self.assertGreater(replay(seed,[[n,200]])[0],replay(seed,[[n,1200]])[0])
+
+    async def duel(self, uid, mode, code=None):
+        ws = await self.client.ws_connect('/api/math/duel')
+        self.addAsyncCleanup(ws.close)
+        await ws.send_json(dict(auth=f'uid={uid}&auth_date={int(time.time())}',mode=mode,code=code))
+        return ws, await ws.receive_json(timeout=3)
+
+    async def test_private_duel(self):
+        a, lobby = await self.duel(1, 'create')
+        code = lobby['code']
+        self.assertEqual((await self.duel(1, 'join', code))[1]['kind'], 'error')
+        b, data = await self.duel(2, 'join', code)
+        self.assertEqual(len(data['names']), 2)
+        self.assertEqual((await self.duel(3, 'join', code))[1]['kind'], 'error')
+        await a.receive_json(timeout=2)
+        await b.close()
+        self.assertEqual((await a.receive_json(timeout=2))['kind'], 'left')
+
+    async def test_shared_question(self):
+        from unittest.mock import patch
+        with patch('math_duel.COUNTDOWN', .01), patch('math_duel.SECONDS', .25), patch('math_duel.ROUNDS', 1):
+            a, _ = await self.duel(1, 'find')
+            b, _ = await self.duel(2, 'find')
+            await a.receive_json(timeout=2)
+            for ws in [a,b]:
+                await ws.send_json(dict(kind='ready'))
+            for kind in ['lobby','countdown','ask']:
+                data = [await w.receive_json(timeout=2) for w in (a,b)]
+                self.assertEqual([d['kind'] for d in data], [kind,kind])
+            self.assertEqual(data[0]['text'],data[1]['text'])
+            import re
+            target = sum(map(int,re.findall(r'[+-]?\d+',data[0]['text'].replace('−','-'))))
+            for index,value in [(9,target%3+1),(0,target),(0,target%3+1)]:
+                await a.send_json(dict(kind='answer',round=index,value=value))
+            for ws in (a,b):
+                result = await ws.receive_json(timeout=2)
+                self.assertTrue(result['final'])
+                self.assertEqual(result['scores'],[20,0])
+
+    def test_duel_points(self):
+        from math_duel import awards
+        self.assertEqual(awards({0:(1,220),1:(1,210)},1),[10,20])
+        self.assertEqual(awards({0:(1,200),1:(1,200)},1),[20,20])
+        self.assertEqual(awards({0:(3,200),1:(1,210)},1),[0,20])
+        self.assertEqual(awards({},2),[0,0])

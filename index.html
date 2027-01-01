@@ -2344,7 +2344,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='math'?'/quick_math.js?v=1':key==='nj'?'/neon_jump.js?v=1':'/night_drive.js?v=6';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='math'?'/quick_math.js?v=2':key==='nj'?'/neon_jump.js?v=1':'/night_drive.js?v=6';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
@@ -2361,7 +2361,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
  el('pickJump').onclick=()=>choose('nj');
  el('clubBack').onclick=()=>{modal.dispatchEvent(new Event('clubexit'));choose('')};
  if(/^nd(?:[gr]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nd');
- if(/^math(?:g_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('math');
+ if(/^math(?:[gd]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('math');
  if(/^nj(?:g_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nj');
 })();
 </script>
