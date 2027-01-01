@@ -214,7 +214,7 @@ class ChallengeTests(unittest.TestCase):
             self.assertIn(k,p.timers)
             self.assertEqual(p.item,"")
             if k in ("shield","ghost","wave"):
-                self.m.challenge_row(p, [[1,"block",1]])
+                self.m.challenge_row(p, [[1,"barrier",1]])
                 self.assertEqual(p.hp,3)
 
     def test_last_chance(self):
@@ -229,13 +229,23 @@ class ChallengeTests(unittest.TestCase):
             self.m.advance(self.p)
         self.assertEqual(self.p.hp,1)
 
-    def test_chase_only_rewards_clean_run(self):
-        other = player(2)
-        other.caught = True
-        for _ in range(self.m.chase_at + 399):
+    def test_bonus_reserve_and_duration(self):
+        p = self.p
+        for kind in ("nitro", "ghost", "slow"):
+            self.m.challenge_row(p, [[1,kind,1]])
+        self.assertEqual((p.item,p.reserve),("nitro","ghost"))
+        p.activate = True
+        self.m.advance(p)
+        self.assertEqual((p.item,p.reserve),("ghost",""))
+        self.assertEqual(p.timers["nitro"],5)
+        p.activate = True
+        self.m.advance(p)
+        self.assertEqual(p.timers["ghost"],7)
+
+    def test_score_without_manoeuvres(self):
+        for _ in range(1200):
             self.m.advance(self.p)
-            self.m.advance(other)
-        self.assertAlmostEqual(self.p.score-other.score,400)
+        self.assertAlmostEqual(self.p.score, 2*self.p.d)
 
     def test_opening_and_safe_path(self):
         self.m.rng.seed(11)
