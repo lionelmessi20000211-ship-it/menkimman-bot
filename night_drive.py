@@ -476,6 +476,8 @@ class Arcade:
             )
 
     async def command(self, message):
+        if (getattr(message, "text", "") or "").split()[1:] == ["math"]:
+            return await self.math.command(message)
         if (getattr(message, "text", "") or "").split()[1:] == ["jump"]:
             return await self.jump.command(message)
         if message.chat.type in ("group", "supergroup"):
@@ -812,6 +814,9 @@ class Arcade:
         from neon_jump import NeonJump
         self.jump = NeonJump(self)
         self.jump.install(app)
+        from quick_math import QuickMath
+        self.math = QuickMath(self)
+        self.math.install(app)
 
         async def script(request):
             return web.FileResponse(

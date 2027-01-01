@@ -1,0 +1,64 @@
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from urllib.parse import parse_qs
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+from night_drive import Arcade
+from quick_math import question, replay
+
+
+class MathServer(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        def verify(raw):
+            uid = int(parse_qs(raw)['uid'][0])
+            return dict(id=uid, full_name='Player '+str(uid))
+        self.bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=12)))
+        self.club = Arcade(self.bot,verify,AsyncMock(return_value=(True,'',{})),':memory:')
+        self.club.username = 'testbot'
+        self.club.member = AsyncMock(return_value=True)
+
+        app=web.Application()
+        self.club.install(app)
+        self.math=self.club.math
+        self.client=TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def api(self,uid,action,**kwargs):
+        res=await self.client.post('/api/math',json=dict(action=action,auth=f'uid={uid}&auth_date={int(time.time())}',**kwargs))
+        return await res.json()
+
+    async def test_group_and_account(self):
+        await self.club.command(SimpleNamespace(text="/race math",chat=SimpleNamespace(id=-10,type="group")))
+        link=self.bot.send_message.call_args.kwargs['reply_markup'].inline_keyboard[0][0].url
+        token=link.split('mathg_')[1]
+        start=await self.api(1,'start',group=token)
+        key=start['run']
+        answers=[[question(start['seed'],i)[0],500] for i in range(24)]
+        async def finish(uid):
+            return await self.api(uid,'finish',run=key,answers=answers,score=99999,group=token)
+        self.assertIn('error',await finish(2))
+        self.assertIn('error',await finish(1))
+        _,*rest=self.math.runs[key]
+        self.math.runs[key]=(time.monotonic()-14,*rest)
+        result=await finish(1)
+        score=replay(start['seed'],answers)[0]
+        self.assertEqual(result['score'],score)
+        self.assertEqual((await finish(1))['score'],score)
+        self.assertEqual((await self.api(1,'info'))['best'],score)
+        self.assertEqual((await self.api(2,'board',local=True,group=token))['top'],[['Player 1',score]])
+        self.assertEqual(self.club.records.best(0,'jump',1),0)
+        self.assertEqual(self.club.records.best(-11,'math',1),0)
+        self.club.member.return_value=False
+        self.assertIn('error',await self.api(2,'board',group=token))
+
+    def test_rules(self):
+        for seed in range(50):
+            n,limit=question(seed,0)
+            for item in [[n,limit],[n,0],[True,300],[n%3+1,400]]:
+                with self.assertRaises(ValueError):
+                    replay(seed,[item])
+            self.assertGreater(replay(seed,[[n,200]])[0],replay(seed,[[n,1200]])[0])
