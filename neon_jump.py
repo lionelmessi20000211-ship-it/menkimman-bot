@@ -13,35 +13,50 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 ROOT = Path(__file__).resolve().parent
 
 
-def platform(seed, i):
-    v = ((seed + i * 7919) * 48271) % 2147483647
-    return (0 if i < 3 else (v % 75) - 37,
-            max(39, 76 - i * 1.15),
-            0 if i < 6 or i % 3 else min(36, 12 + i),
-            v % 6, i >= 9 and i % 5 == 4)
+def platform(seed, j):
+    state = (seed + 7919*j) % 2147483647
+    def rand():
+        nonlocal state
+        state = state*48271 % 2147483647
+        return state/2147483647
+    gap = 185 if j==1 else 152+67*rand()
+    kind = 0 if j<2 else 1 if j==2 else 6 if j==3 else 0 if j<6 or rand()<.34 else 1+int(6*rand())
+    return gap,kind,max(34,54-j*.46),rand()*6
 
 
-def replay(seed, taps):
-    score = streak = 0
-    offset = elapsed = 0
-    for i, ms in enumerate(taps):
-        period = max(810, 1220 - i * 9)
-        y, _, _, _, fragile = platform(seed, i)
-        ny, r, motion, phase, _ = platform(seed, i+1)
-        if type(ms) is not int or not 0 <= ms <= 3600000 or (fragile and ms >= 3 * period):
+def replay(seed,taps):
+    # Each accepted jump has a release time, held duration and first landing frame (ms).
+    score=streak=fire=land=0
+    offset=0
+    kind=0
+    radius=54
+    for j,item in enumerate(taps,1):
+        if not isinstance(item,list) or len(item)!=3 or any(type(n)!=int for n in item):
             raise ValueError
-        t = ms / period
-        landing = (1 + math.sqrt(1 + (ny-y) / 176)) / 2
-        target = 192 + motion * math.sin(phase + (math.floor(t)+landing)*3.4)
-        dx = offset + 384 * (landing - (t % 1)) - target
-        if t % 1 >= landing or abs(dx) > r:
+        release,hold,now=item
+        wait=release-land
+        if not (0<=hold<=wait and 520<=now-release<=581 and now<=3600000):
             raise ValueError
-        perfect = abs(dx) <= r * .29
-        streak = streak + 1 if perfect else 0
-        score += 1 + int(perfect) + int(streak > 0 and streak % 3 == 0)
-        elapsed += (math.floor(t)+landing)*period
-        offset = dx * .24
-    return score, elapsed
+        if kind==2 and wait>2000:
+            raise ValueError
+        if kind==3:
+            offset+=min(11,radius*.95-offset)*(1-(1-min(1,wait/480))**2)
+        length=70+235*min(1,hold/(790 if kind==5 else 1040))+(16 if kind==5 else 0)
+        gap,kind,radius,phase=platform(seed,j)
+        shift=21*math.sin(3*((release+520)/1000)+phase) if kind==4 else 0
+        offset+=length-gap
+        err=offset-shift
+        limit=radius*.95
+        if abs(err)>limit+1e-7:
+            raise ValueError
+        perfect=abs(err)<limit*.23
+        streak=streak+1 if perfect else 0
+        if streak and streak%10==0:
+            fire=now+5000
+        points=5 if streak==3 else 10 if streak==5 else 2 if perfect else 1
+        score+=(points*(2 if kind==1 else 1)+(3 if kind==6 else 0))*(2 if fire>now else 1)
+        land=now
+    return score,land
 
 
 class NeonJump:
@@ -61,7 +76,7 @@ class NeonJump:
         token, mid = self.db.execute("SELECT token,message FROM jump_boards WHERE chat=?", (chat,)).fetchone()
         url = await self.club.link() + "?startapp=njg_" + token
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="▶ PLAY", url=url)]])
-        lines = ["🟢 NEON JUMP", "Koptok cho‘qqiga chiqqanda ekran ustiga bosing.", "", "Guruh rekordlari"]
+        lines = ["🟢 NEON JUMP", "Sakrash kuchini tanlash uchun bosib turing va qo‘yib yuboring.", "", "Guruh rekordlari"]
         for i, (name, value) in enumerate(self.club.records.top(chat, "jump", 8), 1):
             lines.append(f"{i}. {name} — {value}")
         if len(lines) == 4:
