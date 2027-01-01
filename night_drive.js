@@ -17,10 +17,37 @@
     mode = "solo",
     muted = mkStore.getItem("nd-mute") === "1";
   let ac, engine, volume;
-  const localKey =
-    "night-drive-v1-" + (tg?.initDataUnsafe?.user?.id || "guest");
-  const best = () => Number(mkStore.getItem(localKey)) || 0;
+  let accountBest = null,
+    lookup = null;
+  function getBest() {
+    if (lookup) lookup.close();
+    $("personal").textContent =
+      accountBest === null
+        ? "Rekord tekshirilmoqda…"
+        : "Akkaunt rekordi · " + accountBest;
+    if (!initData) return;
+    const link = (lookup = new WebSocket(
+      (location.protocol === "https:" ? "wss://" : "ws://") +
+        location.host +
+        "/api/drive/ws",
+    ));
+    link.onopen = () =>
+      link.send(JSON.stringify({ board: true, mode: "solo", auth: initData }));
+    link.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      if (lookup !== link || data.phase !== "board") return;
+      accountBest = data.best;
+      if (mode === "solo" && !invite)
+        $("personal").textContent = "Akkaunt rekordi · " + accountBest;
+    };
+    link.onclose = () => {
+      if (lookup === link && accountBest === null && mode === "solo" && !invite)
+        $("personal").textContent = "Rekord olinmadi";
+    };
+  }
   const icons = {
+    ghost: "◌",
+    wave: "◎",
     oil: "🛢",
     bolt: "⚡",
     fog: "🌫",
@@ -70,6 +97,9 @@
 #arcade.driving.surv #leave{bottom:auto;top:2%;left:auto;right:3%}
 #arcade.driving #asphalt{height:min(100vh,200vw,1000px);height:min(100dvh,200vw,1000px)}
 #arcade.driving::backdrop{background:#020817}
+#arcade.driving.solo4 #leave{top:10%;bottom:auto;right:2%;left:auto;width:18%;height:32px}
+#arcade.driving.solo4 #controls #power{font-size:13px;bottom:3%;width:21%;left:39.5%;background:#056552ed}
+#arcade.driving.solo4 #controls #power:disabled{opacity:.55;background:#0c2344}
 </style>
 <div id="ndTop"><h2>NIGHT DRIVE</h2><button id="mute" aria-label="Ovoz"></button></div>
 <div id="tip" role="status"></div>
@@ -104,8 +134,9 @@
   }
   let record = 0;
   function screen(id) {
-    if (id === "ndGame") record = best();
+    if (id === "ndGame") record = accountBest ?? 0;
     shell.classList.toggle("driving", id === "ndGame");
+    shell.classList.toggle("solo4", !!solo?.chase);
     shell.classList.toggle("surv", mode === "survival");
     $("leave").textContent = id === "ndGame" ? "Chiqish" : "← Night Drive";
     for (const name of ["ndHome", "ndLobby", "ndGame", "ndEnd", "ndBoard"])
@@ -119,9 +150,9 @@
   function disconnect() {
     clearTimeout(connectionTimer);
     stopLocal();
-    if (state?.mode === "solo") {
-      const score = state.players.find((p) => p.id === state.me)?.score;
-      if (score > best()) mkStore.setItem(localKey, String(score));
+    if (lookup) {
+      lookup.close();
+      lookup = null;
     }
     if (ws) {
       ws.onmessage = ws.onclose = null;
@@ -143,13 +174,13 @@
     $("hint").textContent = invite
       ? "Mashinani tanlang va do‘stlaringizga qo‘shiling."
       : {
-          solo: "3 ta jon. To‘siqlardan qoching, bonuslarni oling va rekord o‘rnating.",
+          solo: "Nitroni oling va kerakli paytda bosing. 20 soniya to‘qnashmasdan politsiyadan qoching — 400 ball!",
           race: "2–6 kishi. Bir xil yo‘lda eng uzoqqa borgan g‘olib.",
           survival:
             "2–8 kishi. Moy, chaqmoq va tumandan foydalaning. Oxirgi qolgan g‘olib.",
         }[mode];
-    $("personal").textContent =
-      mode === "solo" && !invite ? "Shu qurilmadagi rekord · " + best() : "";
+    if (mode === "solo" && !invite) getBest();
+    else $("personal").textContent = "";
     $("launchDrive").textContent = invite
       ? "Qo‘shilish"
       : mode === "solo"
@@ -328,6 +359,10 @@
   }
   function localInput(cmd) {
     if (!solo || solo.done) return;
+    if (cmd === "use" && !solo.pause && solo.item) {
+      solo.use = true;
+      return;
+    }
     if (cmd === "pause") {
       solo.pause = !solo.pause;
       solo.time = performance.now();
@@ -338,7 +373,16 @@
     }
   }
   function startLocal(initial) {
+    accountBest = initial.best ?? accountBest;
     solo = {
+      chase: initial.chase,
+      rival: initial.rival,
+      siren: 0,
+      beat: 0,
+      held: "",
+      item: "",
+      combo: 0,
+      life: 0,
       time: performance.now() + 950,
       steps: 0,
       lane: 1,
@@ -378,6 +422,7 @@
       d: a.d,
       x: a.x,
       speed: Math.floor(a.speed),
+      item: a.item,
       score: Math.floor(a.points),
       fx: Object.keys(a.fx),
     };
@@ -388,6 +433,7 @@
       players: [player],
       rows: course.slice(0, 4),
     });
+    alerts(a);
     if (a.batch.length >= 10 || a.done) flush();
     if (a.done) {
       sound(0);
@@ -400,12 +446,19 @@
   function advanceSolo(a) {
     const t = a.fx;
     if (!t.slip) a.lane += Math.sign(a.goal - a.lane);
-    a.batch += a.lane;
+    const power = { nitro: 3, shield: 30, slow: 5, ghost: 4, wave: 1.6 };
+    const use = a.use && a.item;
+    a.batch += a.lane + (use ? 3 : 0);
+    a.use = false;
     for (const k in t) {
       if (t[k] > 0.05) t[k] -= 0.05;
       else delete t[k];
     }
-    let v = Math.min(240, 60 + Math.floor(a.d / 240) * 10);
+    if (use) {
+      t[a.item] = power[a.item];
+      a.item = "";
+    }
+    let v = Math.min(220, 82 + Math.floor(a.d / 180) * 8);
     if (t.nitro) v *= 1.28;
     if (t.slow || t.hole || t.slip) v *= 0.56;
     a.speed = v;
@@ -413,20 +466,36 @@
     const delta = (v / 3.6) * 0.05;
     a.d += delta;
     a.points += delta * (t.double ? 4 : 2);
+    a.steps++;
+    const cycle = a.steps % 1200;
+    a.chasing = cycle >= a.chase && cycle < a.chase + 400;
+    a.tunnel = cycle >= a.chase + 420 && cycle < a.chase + 600;
+    function notice(text) {
+      a.note = text;
+      a.until = a.steps + 27;
+    }
     if (a.d >= course[0][0]) {
       const [, items] = course.shift();
+      let near = false,
+        crash = false;
       for (const [x, k] of items) {
         const gap = Math.abs(a.x - x);
-        if (gap >= 0.48) {
-          if (gap < 0.7 && ["car", "van", "truck"].includes(k)) a.points += 15;
+        if (k in power || k === "repair") {
+          if (gap < 0.48) {
+            if (k === "repair") a.hp = Math.min(3, a.hp + 1);
+            else if (!a.item) a.item = k;
+          }
           continue;
         }
-        if (
-          ["car", "van", "truck", "wreck", "barrier", "cone", "train"].includes(
-            k,
-          )
-        ) {
-          if (!t.safe) {
+        if (gap < 0.48) {
+          crash = true;
+          if (t.ghost || t.wave) break;
+          a.combo = 0;
+          if (a.chasing) a.caught = true;
+          if (k === "hole" || k === "oil") {
+            if (t.shield) delete t.shield;
+            else t[k === "hole" ? "hole" : "slip"] = 0.55;
+          } else if (!t.safe) {
             if (t.shield) {
               delete t.shield;
               t.safe = 1;
@@ -435,15 +504,35 @@
               t.safe = 2;
             }
           }
-        } else if (k === "hole" || k === "oil") {
-          if (t.shield) delete t.shield;
-          else t[k === "hole" ? "hole" : "slip"] = 0.55;
-        } else if (k === "repair") a.hp = Math.min(3, a.hp + 1);
-        else t[k] = { nitro: 3, slow: 5, double: 10, shield: 30 }[k];
-        break;
+          break;
+        }
+        if (
+          gap < 0.8 &&
+          ["car", "van", "truck", "brake", "oncoming"].includes(k)
+        )
+          near = true;
+      }
+      if (!crash && near && !t.wave && !t.ghost) {
+        a.combo = Math.min(4, a.combo + 1);
+        const mult = [1, 2, 3, 5, 10][a.combo];
+        a.points += 15 * mult;
+        notice("Yaqin o‘tish ×" + mult + "   +" + 15 * mult);
       }
     }
-    a.steps++;
+    if (cycle === a.chase + 399) {
+      if (!a.caught) {
+        a.points += 400;
+        notice("Qutuldingiz!  +400");
+      } else notice("Ta’qib tugadi");
+      a.caught = false;
+    }
+    if (a.hp === 1 && !a.rescued) {
+      if (++a.life >= 240) {
+        a.hp = 2;
+        a.rescued = true;
+        notice("Jon tiklandi!  +1 ♥");
+      }
+    } else a.life = 0;
     a.done = a.hp === 0 || a.steps >= 18000;
   }
   function send(cmd) {
@@ -483,6 +572,7 @@
         JSON.stringify({
           auth: initData,
           local: true,
+          version: 4,
           board,
           mode,
           join: board ? "" : invite,
@@ -520,6 +610,10 @@
         return;
       }
       if (s.local) {
+        if (!s.chase) {
+          home("Serverni yangilang va o‘yinni qayta oching.");
+          return;
+        }
         startLocal(s);
         return;
       }
@@ -565,10 +659,11 @@
       sound(0);
       invite = "";
       screen("ndEnd");
-      if (mode === "solo" && me.score > best())
-        mkStore.setItem(localKey, String(me.score));
+      if (mode === "solo") accountBest = Math.max(accountBest ?? 0, me.score);
       $("summary").textContent =
-        mode === "solo" ? "Natija · " + me.score : "G‘olib · " + s.players[0].n;
+        mode === "solo"
+          ? (me.score > record ? "Yangi rekord! · " : "Natija · ") + me.score
+          : "G‘olib · " + s.players[0].n;
       list(
         "podium",
         s.players.map((p) => [
@@ -588,9 +683,11 @@
       if (controlsChanged) {
         $("pause").hidden = mode !== "solo";
         $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-        $("power").hidden = mode !== "survival";
+        $("power").hidden = mode !== "survival" && !solo?.chase;
         $("power").disabled = !me.item;
-        $("power").textContent = icons[me.item] || "—";
+        $("power").textContent = solo?.chase
+          ? names[me.item] || "Bonus"
+          : icons[me.item] || "—";
       }
       sound(phase === "run" && me.hp && !s.pause ? me.speed : 0);
     }
@@ -1044,7 +1141,172 @@
     g.drawImage(sprites[model], -42, -66, 84, 132);
     g.restore();
   }
+  const names = {
+    nitro: "Nitro",
+    shield: "Qalqon",
+    wave: "Zarba",
+    ghost: "Arvoh",
+    slow: "Sekinlatish",
+  };
+  function alerts(a) {
+    if (!master || !audible() || a.pause || a.done) return;
+    if (a.chasing && a.steps >= a.siren) {
+      tone(570, 960, 0.38, 0.055);
+      tone(880, 470, 0.66, 0.025);
+      a.siren = a.steps + 20;
+    }
+    if (a.hp === 1 && a.steps >= a.beat) {
+      tone(92, 46, 0.24, 0.21);
+      a.beat = a.steps + 14;
+    }
+    if (a.item !== a.held) {
+      if (a.item) tone(620, 1190, 0.18, 0.12);
+      else hiss(600, 0.18, 0.3);
+      a.held = a.item;
+    }
+  }
+  function chaseScene(a, x, y) {
+    const t = a.steps;
+    if (!lowPower && (a.fx.nitro || a.combo >= 2)) {
+      for (let i = 0; i < 18; i++) {
+        const left = i % 2 === 0,
+          dy = ((i * 93 + t * 31) % 1030) - 70;
+        box(
+          g,
+          left ? 58 + i * 1.7 : 540 - i * 1.7,
+          dy,
+          2,
+          40 + i * 2,
+          "#91faff66",
+        );
+      }
+    }
+    if (a.chasing) {
+      const blue = t % 10 < 5,
+        px = 300 + Math.sin(t * 0.052) * 108;
+      const py = y + 134 + Math.sin(t * 0.08) * 9;
+      drawCar(px, py, 2, 1.02, 0);
+      for (const side of [-1, 1]) {
+        const col = side < 0 === blue ? "#2589ff" : "#ff193e";
+        halo(g, px + side * 13, py, 55, col + "ce");
+        box(g, px + side * 14 - 11, py - 6, 22, 12, col, 3);
+        box(g, side < 0 ? 0 : 593, 0, 7, 1000, col);
+      }
+    }
+    const rival = a.rival;
+    if (rival?.trace?.length && a.points <= rival.score) {
+      const tick = t / 10,
+        i = Math.floor(tick),
+        r = rival.trace[i],
+        prev = rival.trace[i - 1] || [0, 1, 0];
+      if (r) {
+        const f = tick - i,
+          dx = lane(prev[1] + f * (r[1] - prev[1])),
+          gap = prev[0] + f * (r[0] - prev[0]) - a.d;
+        const dy = y - Math.min(465, Math.max(-140, gap * 8));
+        g.save();
+        g.globalAlpha = 0.31;
+        drawCar(dx, dy, rival.car, 0.92);
+        g.restore();
+        label(g, rival.name, dx, dy - 62, 19, "#c7baff");
+      }
+    }
+    if (a.fx.wave) {
+      g.strokeStyle = "#8afffc";
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(x, y, 50 + (1.6 - a.fx.wave) * 300, 0, 7);
+      g.stroke();
+    }
+  }
+  function challengeHUD(a, me, x) {
+    if (a.tunnel) {
+      const shade = g.createRadialGradient(x, 532, 122, x, 532, 484);
+      shade.addColorStop(0, "#01041400");
+      shade.addColorStop(1, "#000313ed");
+      box(g, 0, 0, 600, 1000, shade);
+      for (let i = 0; i < 6; i++)
+        for (const side of [22, 563])
+          box(g, side, (i * 176 + a.d * 8) % 1056, 15, 42, "#ffe9a2", 6);
+    }
+    if (a.hp === 1) {
+      const r = "#ff1833" + (a.steps % 14 < 7 ? "94" : "40");
+      box(
+        g,
+        0,
+        0,
+        600,
+        1000,
+        grad(g, 0, 0, 600, 0, r, "#ff001100", "#ff001100", "#ff001100", r),
+      );
+    }
+    const cycle = a.steps % 1200;
+    let tip = a.chasing
+      ? "TA’QIB  " +
+        Math.ceil((a.chase + 400 - cycle) / 20) +
+        " s  ·  " +
+        (a.caught ? "Ehtiyot bo‘ling" : "+400 ball")
+      : a.tunnel
+        ? "TUNNEL"
+        : a.item
+          ? names[a.item] + " tayyor · pastda bosing"
+          : a.steps < 60
+            ? "Nitroni oling"
+            : a.combo
+              ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo]
+              : "Yaqin o‘ting · combo yig‘ing";
+    if (a.hp === 1 && !a.rescued)
+      tip = "Jon uchun " + Math.ceil((240 - a.life) / 20) + " s chidang";
+    if (a.until > a.steps) tip = a.note;
+    if (a.item && a.steps < 68) tip = "Nitroni bosing!";
+    if (a.fx.ghost) tip = "Arvoh · " + Math.ceil(a.fx.ghost) + " s";
+    if (a.fx.wave) tip = "Zarba!";
+    if (a.fx.nitro) tip = "NITRO · " + Math.ceil(a.fx.nitro) + " s";
+    box(g, 130, 119, 340, 38, "#001127df", 16);
+    label(g, tip, 300, 146, 21, a.chasing ? "#ffae7f" : "#70ffda");
+    const r = a.rival;
+    const diff = (r ? r.score : record) - me.score;
+    if ((r || record > 0) && !a.chasing) {
+      const who = r ? r.name.slice(0, 12) : "Rekord";
+      label(
+        g,
+        diff >= 0
+          ? who + "  ·  " + (diff + 1) + " ball qoldi"
+          : r
+            ? who + "dan o‘tdingiz!"
+            : "Yangi rekord!",
+        300,
+        822,
+        20,
+        "#fff",
+      );
+    }
+  }
   function obstacle(x, y, k) {
+    if (k === "block") {
+      obstacle(x, y, "barrier");
+      box(g, x - 54, y - 4, 108, 17, "#084588");
+      label(g, "POLITSIYA", x, y + 10, 14);
+      return;
+    }
+    if (k === "crate") {
+      if (y < 470) drawCar(x, y - 61 - Math.max(0, y - 145) * 0.46, 1, 1.27);
+      box(g, x - 32, y - 28, 64, 56, "#a6511a", 4);
+      box(g, x - 27, y - 24, 54, 48, "#ed9942");
+      box(g, x - 6, y - 25, 12, 50, "#8a3c14");
+      label(g, "!", x, y + 12, 32);
+      return;
+    }
+    if (k === "brake" || k === "oncoming") {
+      const reverse = k === "oncoming";
+      const yy =
+        y - Math.min(120, Math.max(0, (721 - y) * (reverse ? 0.5 : 0.25)));
+      drawCar(x, yy, reverse ? 4 : 3, 1, reverse ? Math.PI : 0, reverse);
+      if (!reverse && y > 280)
+        for (const dx of [-21, 21]) halo(g, x + dx, yy + 42, 40, "#ff1600ff");
+      label(g, reverse ? "↓" : "!", x, yy - 68, 28, "#ffb257");
+      return;
+    }
     if (["van", "car", "truck", "wreck"].includes(k)) {
       drawCar(
         x,
@@ -1140,6 +1402,7 @@
         grad(g, x, y - 27, x, y + 27, color, "#250c44", color),
       );
       label(g, icons[k], x, y + 10, 29);
+      if (solo && names[k]) label(g, names[k], x, y + 55, 19, "#fff");
     }
   }
   const heart = new Path2D("M0 14 C-25 -3 -7 -17 0 -7 C7 -17 25 -3 0 14");
@@ -1211,7 +1474,10 @@
         y = center - gap * 8;
       for (const [target, k, from] of items) {
         const shift = Math.min(1, Math.max(0, (gap - 25) / 34));
-        obstacle(lane(target + (from - target) * shift), y, k);
+        let ox = lane(target + (from - target) * shift);
+        if (solo?.fx.wave && !names[k] && gap < 42)
+          ox += (ox < lane(drawnX) ? -1 : 1) * (42 - gap) * 14;
+        obstacle(ox, y, k);
         if (k === "train" && gap > 42)
           label(g, "⚠", lane(target), 158, 33, "#ffb957");
       }
@@ -1234,6 +1500,7 @@
       label(g, "♥".repeat(q.hp), x, y - 59, 17, "#ff606d");
     });
     const x = lane(drawnX);
+    if (solo?.chase) chaseScene(solo, x, center);
     if (p.fx.includes("shield") || p.fx.includes("safe")) {
       circle(g, x, center, 67, "#3fdcff33");
       g.strokeStyle = "#76ffed";
@@ -1242,6 +1509,7 @@
     }
     if (p.fx.includes("nitro"))
       for (const dx of [-17, 17]) box(g, x + dx, center + 42, 6, 64, "#3cefff");
+    if (solo?.fx.ghost) g.globalAlpha = 0.42;
     drawCar(
       x,
       center,
@@ -1250,6 +1518,7 @@
       p.fx.includes("slip") ? 0.23 * Math.sin(ts / 60) : tilt,
       true,
     );
+    g.globalAlpha = 1;
     if (mode !== "solo")
       label(g, me.hp ? "Siz" : p.n, x, center - 70, 24, "#76ffca");
     if (rain) {
@@ -1275,6 +1544,7 @@
           2,
           "#fff9",
         );
+    if (solo?.chase) challengeHUD(solo, me, x);
     if (weather === 5 || p.fx.includes("fog"))
       box(g, 0, 0, 600, 590, grad(g, 0, 0, 0, 590, "#b9cbdcee", "#b9cbdd00"));
     box(
