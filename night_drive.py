@@ -19,7 +19,7 @@ CARS = ("Matiz", "Damas", "Nexia 3", "Gentra", "Tracker")
 MODES = ("solo", "race", "survival")
 ATTACKS = ("oil", "bolt", "fog")
 STEP = 0.05
-POWER = {"nitro": 3, "shield": 30, "slow": 5, "ghost": 4, "wave": 1.6}
+POWER = {"nitro": 5, "shield": 30, "slow": 8, "ghost": 7, "wave": 3}
 TRAFFIC = ("car", "van", "truck", "brake", "oncoming")
 
 
@@ -98,10 +98,11 @@ class Driver:
         self.hp = 3
         self.timers = {}
         self.item = ""
+        self.reserve = ""
         self.connected = True
         self.saved = False
         self.steps = self.combo = self.life_ticks = 0
-        self.caught = self.activate = self.rescued = False
+        self.activate = self.rescued = False
         self.trace = []
 
     def steer(self, direction):
@@ -138,7 +139,6 @@ class Match:
         self.rng = random.Random()
         self.last_safe = 1
         self.challenge = False
-        self.chase_at = self.rng.randrange(260, 381)
         self.powers = []
         self.last_d = 0
         self.index = 0
@@ -172,7 +172,7 @@ class Match:
             if self.index < 3 or self.last_safe == safe:
                 safe = self.rng.choice([0,2]) if self.last_safe == 1 else 1
         self.last_safe = safe
-        self.last_d += max(37, 46 - self.last_d * .004) if self.challenge else max(37, 64 - self.last_d * .006)
+        self.last_d += max(45, 50 - self.last_d * .002) if self.challenge else max(37, 64 - self.last_d * .006)
         d = int(self.last_d)
         lanes = [x for x in range(3) if x != safe]
         rng.shuffle(lanes)
@@ -207,8 +207,6 @@ class Match:
             elif self.index in (2, 3, 4):
                 x = lanes[0]
                 items = [[x, ("crate", "oncoming", "car")[self.index-2], x]]
-            elif self.index % 9 == 7:
-                items = [[x, "block", x] for x in lanes]
             elif rng.random() < .42:
                 x = lanes[0]
                 items = [[x,rng.choice(["crate","brake","oncoming"]),x]]
@@ -249,9 +247,9 @@ class Match:
         t = p.timers
         if p.activate and p.item:
             t[p.item] = POWER[p.item]
-            p.item = ""
+            p.item, p.reserve = p.reserve, ""
         p.activate = False
-        speed = min(220, 82 + int(p.d / 180) * 8)
+        speed = min(180, 76 + int(p.d / 230) * 8)
         speed *= 1.28 if "nitro" in t else 1
         speed *= .56 if any(k in t for k in ("slow", "hole", "slip")) else 1
         p.speed = int(speed)
@@ -263,10 +261,6 @@ class Match:
         if row and p.d >= row[0]:
             p.next_row += 1
             self.challenge_row(p, row[1])
-        if p.steps % 1200 == self.chase_at + 399:
-            if not p.caught:
-                p.score += 400
-            p.caught = False
         if p.hp == 1 and not p.rescued:
             p.life_ticks += 1
             if p.life_ticks >= 240:
@@ -288,14 +282,14 @@ class Match:
                         p.hp = min(3, p.hp + 1)
                     elif not p.item:
                         p.item = k
+                    elif not p.reserve:
+                        p.reserve = k
                 continue
             if gap < .48:
                 crash = True
                 if "ghost" in p.timers or "wave" in p.timers:
                     return
                 p.combo = 0
-                if self.chase_at <= p.steps % 1200 < self.chase_at + 400:
-                    p.caught = True
                 if k in ("hole", "oil"):
                     if not p.timers.pop("shield", 0):
                         p.timers["hole" if k == "hole" else "slip"] = .55
@@ -577,7 +571,7 @@ class Arcade:
         await track(48)
         initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,"solo",p.uid))
         if m.challenge:
-            initial.update(chase=m.chase_at, rival=self.records.rival(m.group,p.uid))
+            initial.update(version=5, rival=self.records.rival(m.group,p.uid))
         await ws.send_json(initial, dumps=compact)
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
@@ -669,7 +663,7 @@ class Arcade:
             m = game
             self.live[uid] = m
             local = not room and mode == "solo" and data.get("local") is True
-            m.challenge = local and data.get("version") == 4
+            m.challenge = local and data.get("version") == 5
             if not room and not local:
                 self.rooms[m.code] = m
                 self.spawn(self.run(m))
