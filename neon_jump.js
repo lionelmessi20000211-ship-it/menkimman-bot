@@ -170,7 +170,7 @@
     sheetFor(
       "home",
       group ? "Guruh bellashuvi" : "Neon Jump",
-      "Koptok eng yuqoriga chiqqanda bosing. Markazga tushsangiz, +2 ball.",
+      "Nuqtalar sakrash yo‘lini ko‘rsatadi. Yashil ✓ yoki oltin ★ chiqqanda bosing. Markazga tushsangiz, +2 ball.",
       "O‘ynash",
     );
     const id = generation;
@@ -630,20 +630,68 @@
     const y =
       baseY + cur.y - 33 - 704 * u * (1 - u) + (fall ? fall * fall * 0.002 : 0);
     const x = origin + offset + pan * drift + (shot ? 384 * (t - shot.t) : 0);
-    if (!shot && !fall && i < 4 && mode === "playing") {
-      const hit = landingAt(t),
-        dt = hit.at - t;
-      for (let n = 1; n <= 15; n++) {
-        const v = (dt * n) / 15,
-          z = u + v;
-        ellipse(
-          x + 384 * v,
-          baseY + cur.y - 33 - 704 * z * (1 - z),
-          n === 15 ? 6 : 2.4,
-          n === 15 ? 6 : 2.4,
-          hit.hit ? "#ffffff" : "#e0f0ff50",
-        );
+    const previewT = Math.floor(elapsed) / period();
+    const aim = shot || landingAt(previewT);
+    const tint = !aim.hit ? "#ff647f" : aim.perfect ? "#ffda55" : "#32ffbb";
+    if (!fall && mode === "playing") {
+      // Project the full jump in world coordinates using the same impact time as tap().
+      const target =
+        origin + 192 + next.amp * Math.sin(next.phase + aim.at * 3.4);
+      const surface = baseY + next.y,
+        land = target + aim.dx;
+      const remaining = aim.at - (shot ? t : previewT);
+      const ready = aim.hit;
+      g.save();
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      const outline = (xx, yy, w, h, c, l) => {
+        g.beginPath();
+        g.ellipse(xx, yy, w, h, 0, 0, Math.PI * 2);
+        g.strokeStyle = c;
+        g.lineWidth = l;
+        g.stroke();
+      };
+      // Thin footprint shows where a moving column will be when the ball arrives.
+      outline(target, surface, next.r, 20, ready ? tint : "#ffd798", 3);
+      if (!shot) {
+        const arrowY = surface - 87 - 4 * Math.sin(t * 8);
+        g.beginPath();
+        g.moveTo(target - 15, arrowY);
+        g.lineTo(target, arrowY + 14);
+        g.lineTo(target + 15, arrowY);
+        g.strokeStyle = "#110e32";
+        g.lineWidth = 12;
+        g.stroke();
+        g.strokeStyle = ready ? tint : "#ffd798";
+        g.lineWidth = 6;
+        g.stroke();
       }
+      if (remaining > 0) {
+        const count = Math.ceil(remaining * 28);
+        for (let n = 1; n < count; n++) {
+          const v = (remaining * n) / count;
+          const phase =
+            aim.at - Math.floor(shot ? shot.t : previewT) - remaining + v;
+          const px = land - 384 * (remaining - v),
+            py = baseY + cur.y - 33 - 704 * phase * (1 - phase);
+          ellipse(px, py, 4.8, 4.8, "#090b2cac");
+          ellipse(px, py, 3.1, 3.1, ready ? "#ffffff" : tint);
+        }
+        if (!shot || remaining > 0.1) {
+          glow(land, surface, 49, 22, tint);
+          outline(land, surface, 26, 10, tint, 4);
+          ellipse(land, surface - 33, 21, 21, "#0a1233");
+          outline(land, surface - 33, 21, 21, tint, 3);
+          text(
+            !ready ? "×" : aim.perfect ? "★" : "✓",
+            land,
+            surface - 24,
+            27,
+            tint,
+          );
+        }
+      }
+      g.restore();
     }
     if (!fall) glow(origin, baseY + cur.y, 56, 11, C[0]);
     ball(x, y, Math.max(0, baseY + cur.y - y), t);
@@ -673,25 +721,24 @@
       "#a4ffe9",
     );
     if (mode === "playing" && !fall) {
-      if (i < 4 && !shot) {
-        const ok = landingAt(t).hit;
-        glow(300, 864, 79, 58, ok ? C[0] : "#48568d");
-        g.strokeStyle = ok ? "#91ffed" : "#fff";
-        g.lineWidth = 3;
-        for (const r of [12, 25, 38]) {
-          g.beginPath();
-          g.arc(300, 864, r, 0, 7);
-          g.stroke();
-        }
-        text(
-          ok ? "Hozir bosing!" : "Cho‘qqida bosing",
-          300,
-          955,
-          34,
-          ok ? "#70ffdb" : "#fff",
-        );
-      } else if (cur.fragile) text("Ustun qulaydi!", 300, 936, 28, "#ffb3c6");
-      else if (combo >= 2) text("COMBO ×" + combo, 300, 936, 28, "#96ffed");
+      if (!shot) {
+        const hint = aim.hit
+          ? aim.perfect
+            ? "★  Markaz! Bosing"
+            : "✓  Hozir bosing!"
+          : "Kutib turing";
+        g.fillStyle = "#060929ed";
+        g.beginPath();
+        if (g.roundRect) g.roundRect(113, 861, 374, 78, 39);
+        else g.rect(113, 861, 374, 78);
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = aim.hit ? tint : "#a3a5c1";
+        g.stroke();
+        text(hint, 300, 911, 32, aim.hit ? tint : "#dedff7");
+        if (cur.fragile) text("Ustun qulaydi!", 300, 994, 27, "#ffb3c6");
+        else if (combo >= 2) text("COMBO ×" + combo, 300, 994, 26, "#96ffed");
+      }
     }
   }
   function loop(now) {
