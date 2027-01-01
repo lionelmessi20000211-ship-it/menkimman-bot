@@ -712,7 +712,26 @@ body.live-chat.keyboard-open #rosterCard .player-role{font-size:11px}
 #genderPrompt button{flex:1;padding:11px 3px;min-height:48px;background:#ffffff0c;border:1px solid var(--edge,#63efbb);border-radius:14px;color:#fff;font-size:14px}
 #genderPrompt button[aria-pressed=true]{background:var(--edge,#63efbb);color:#081222}
 #genderPrompt section>button{width:100%;background:transparent;border:none;color:#c3ccdc}
-</style></head>
+</style><style>
+#arcade:not([open]){display:none}
+#arcade{margin:auto;width:min(94vw,410px);max-height:94vh;max-height:94dvh;overflow:auto;padding:16px;border:1px solid var(--edge,#63efc9);border-radius:22px;background:linear-gradient(145deg,#172745,#070e1d);color:white;text-align:center;box-sizing:border-box}
+#arcade::backdrop{background:#020613dc}
+#arcade [hidden]{display:none!important}
+#arcade header,#arcade .steer{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#arcade button{margin:0;min-height:45px;background:#203758;border:1px solid #6080aa;border-radius:14px;color:white;font:bold 17px Arial;touch-action:manipulation}
+#arcade header button{width:44px;min-width:44px;padding:0}
+#arcade h2{font:italic 900 30px Arial;color:#69ffcc;margin:18px 0 5px}
+#arcade select{margin:14px auto;width:100%;background:#132039;color:white;border:1px solid #637ba2;border-radius:12px;padding:10px;font-size:16px}
+#arcade p{font-size:14px;color:#c6dbef;line-height:1.4;margin:12px auto}
+#arcade #driveStart{background:#69ffcc;color:#051828;width:100%}
+#driveRoad{display:block;margin:9px auto;width:auto;max-width:100%;height:min(60vh,520px);height:min(60dvh,520px);border-radius:12px}
+#arcade .steer button{flex:1;font-size:24px;touch-action:none}
+#clubOpen{position:relative}
+#clubOpen::after{content:"";position:absolute;right:18px;width:8px;height:8px;border-top:2px solid var(--edge);border-right:2px solid var(--edge);transform:rotate(45deg)}
+#arcade form{margin:0}
+#arcade .steer button{width:0;min-width:0;margin:0;padding:0}
+</style>
+</head>
 <body class="home-view">
 <div id="homePanorama" aria-hidden="true"></div>
 <div id="starting" style="position:fixed;inset:0;z-index:2147483647;background:#071422;color:white;text-align:center;padding:30vh 12px 0"><h2>🎭 Men Kimman?</h2><p id="statusLine">Telegram bilan bog‘lanmoqda…</p><button onclick="location.reload()">Qayta urinish</button></div>
@@ -745,6 +764,19 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
       <div class="row" id="eligActions"></div>
     </div>
 
+<dialog id="arcade" aria-labelledby="clubLabel">
+<header><strong id="clubLabel" data-mk-i18n="48">Boshqa o‘yinlar</strong><form method="dialog"><button aria-label="×">×</button></form></header>
+<div id="driveMenu">
+<h2>NIGHT DRIVE</h2><span data-mk-i18n="49"></span>
+<p data-mk-i18n="53"></p>
+<select id="driveModel" aria-label="Auto"><option>Matiz</option><option>Damas</option><option>Nexia 3</option><option>Gentra</option><option>Tracker</option></select>
+<div id="driveResult" hidden><span data-mk-i18n="54"></span> · <b></b></div>
+<p><span data-mk-i18n="50"></span> · <b id="driveBest"></b></p>
+<button id="driveStart"><span data-mk-i18n="51"></span><span hidden data-mk-i18n="52"></span></button>
+</div>
+<div id="drivePlay" hidden><canvas id="driveRoad" width="600" height="1000"></canvas>
+<div class="steer"><button id="driveLeft">←</button><button id="drivePause">Ⅱ</button><button id="driveRight">→</button></div></div>
+</dialog>
     <!-- XONA / O'YIN TABI -->
     <div class="tab active" id="tab-home"><div class="card" id="homePanel"><div class="home-identity"><span id="homeAvatar" class="avatar">?</span><div><strong id="homeName">Men Kimman?</strong><small id="homeLevel"></small></div></div><div class="wallet"><span id="gems"></span><span id="cups"></span></div>
 <button class="gear" aria-label="Sozlamalar" onclick="toggleSettings()">⚙</button>
@@ -753,6 +785,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 
 <button class="launch" onclick="switchTab('room')"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path fill="#001608" d="M3 1L19 10L3 19Z"/></svg>O‘yinni boshlash</button>
 <button class="join" onclick="switchTab('room');document.getElementById('joinRoomInput').focus()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 7.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM11.5 11.5 2 21M5 18l3 3M8 15l2 2"/></svg>Xonaga qo‘shilish</button>
+<button type="button" class="join" id="clubOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5h8q4 0 5 5l1 7q0 5-5 1l-2-2H9l-2 2q-5 4-5-1l1-7q1-5 5-5Z M6 11h5M8.5 8.5v5M15 12h.4M18 10h.4"/></svg><span data-mk-i18n="48">Boshqa o‘yinlar</span></button>
 <div class="quick"><button onclick="switchTab('bonus')"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C2 8 6-2 12 8C18-2 22 8 12 8Z"/></svg>Kunlik sovg‘a</button><button onclick="document.getElementById('rules').showModal()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></svg>Qoidalar</button></div>
 <dialog id="rules"><h2>Qanday o‘ynaladi?</h2><p>1. Xona yarating va do‘stlaringizni taklif qiling. Kamida ikki kishi kerak.</p><p>2. Boshqalarning rollari ismlari ostida ko‘rinadi. Ta’riflarni o‘qish uchun «Rollar»ni bosing. O‘z rolingiz sir qoladi.</p><p>3. Navbatingizda «Ha» yoki «Yo‘q» deb javob berish mumkin bo‘lgan savol yozing. Masalan, «Men sportchimanmi?»</p><p>4. Javobni bilsangiz, «Rolimni topdim» tugmasini bosing va taxminingizni yuboring. Qolganlar ovoz beradi.</p><form method="dialog"><button>Tushunarli</button></form></dialog>
 </div><div id="activity" hidden></div><div class="card"><div class="card-title" data-mk-text="21">Tezkor bo‘limlar</div><div id="upgradeProgress"></div><button class="secondary" onclick="showProgress()">🏆 Rivojlanish va kuboklar</button><button class="secondary" onclick="sendFeedback()" data-mk-text="22">Fikr bildirish</button><button id="ownerOverview" hidden onclick="showOwner()">🛡 Administrator</button><div class="grid-2"><button class="secondary" onclick="switchTab('room')" data-mk-text="23">Xonaga qo‘shilish</button><button class="secondary" onclick="switchTab('bonus')" data-mk-text="43">🎁 Bonuslar</button></div></div></div><div class="tab" id="tab-room">
@@ -2074,6 +2107,7 @@ showOwner=async function(){await sandboxOwnerBase();const panel=document.getElem
 const mkDynamic = {"O‘yin davom etmoqda!": ["O‘yin davom etmoqda!", "Ўйин давом этмоқда!", "Игра продолжается!", "Game in progress!"], "Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.": ["Xona bekor qilindi: 5 daqiqada kamida 2 o‘yinchi yig‘ilmadi.", "Хона бекор қилинди: 5 дақиқада камида 2 ўйинчи йиғилмади.", "Комната отменена: за 5 минут не набралось 2 игроков.", "Room cancelled: fewer than 2 players joined in 5 minutes."], "O‘yin yakunlandi.": ["O‘yin yakunlandi.", "Ўйин якунланди.", "Игра завершена.", "Game ended."], "🏆 G‘alaba!": ["🏆 G‘alaba!", "🏆 Ғалаба!", "🏆 Победа!", "🏆 Victory!"], "🏁 O‘yin yakunlandi": ["🏁 O‘yin yakunlandi", "🏁 Ўйин якунланди", "🏁 Игра завершена", "🏁 Game ended"], "⏸ Kutish": ["⏸ Kutish", "⏸ Кутиш", "⏸ Ожидание", "⏸ Waiting"], "💡 Sirli Maslahat": ["💡 Sirli Maslahat", "💡 Сирли маслаҳат", "💡 Подсказка", "💡 Secret hint"], "🔄 Rolni almashtirish": ["🔄 Rolni almashtirish", "🔄 Ролни алмаштириш", "🔄 Смена роли", "🔄 Change role"], "⚡ 2x Mukofot": ["⚡ 2x Mukofot", "⚡ 2x Мукофот", "⚡ Двойная награда", "⚡ Double reward"], "Faollashtirish": ["Faollashtirish", "Фаоллаштириш", "Активировать", "Activate"], "✅ Obuna bonusi olingan": ["✅ Obuna bonusi olingan", "✅ Обуна бонуси олинган", "✅ Бонус за подписку получен", "✅ Subscription bonus claimed"], "🎁 Obuna bonusi mavjud (+50 💎)": ["🎁 Obuna bonusi mavjud (+50 💎)", "🎁 Обуна бонуси мавжуд (+50 💎)", "🎁 Бонус за подписку доступен (+50 💎)", "🎁 Subscription bonus available (+50 💎)"], "🎁 Kunlik bonus mavjud (+20 💎)": ["🎁 Kunlik bonus mavjud (+20 💎)", "🎁 Кунлик бонус мавжуд (+20 💎)", "🎁 Ежедневный бонус доступен (+20 💎)", "🎁 Daily bonus available (+20 💎)"], "🕵️ Sizning maxfiy rolingiz": ["🕵️ Sizning maxfiy rolingiz", "🕵️ Сизнинг махфий ролингиз", "🕵️ Ваша тайная роль", "🕵️ Your secret role"], "O‘z rolingizni faqat qolganlar ko‘radi.": ["O‘z rolingizni faqat qolganlar ko‘radi.", "Ўз ролингизни фақат қолганлар кўради.", "Вашу роль видят только другие игроки.", "Only other players can see your role."], "Barcha o‘yinchilarning rollari:": ["Barcha o‘yinchilarning rollari:", "Барча ўйинчиларнинг роллари:", "Роли всех игроков:", "All player roles:"], "🏁 O‘yin yakunlandi — rollar ochildi": ["🏁 O‘yin yakunlandi — rollar ochildi", "🏁 Ўйин якунланди — роллар очилди", "🏁 Игра завершена — роли раскрыты", "🏁 Game ended — roles revealed"], "Sizning rolingiz:": ["Sizning rolingiz:", "Сизнинг ролингиз:", "Ваша роль:", "Your role:"], "Boshqa o‘yinchilarning rollari hali ko‘rinmaydi.": ["Boshqa o‘yinchilarning rollari hali ko‘rinmaydi.", "Бошқа ўйинчиларнинг роллари ҳали кўринмайди.", "Роли других игроков пока не видны.", "Other players’ roles are not visible yet."]};
 function mkT(key){return mkDynamic[key]?.[mkLangs.indexOf(mkLanguage)] || key;}
 const mkTranslations = [["Asosiy", "Асосий", "Главная", "Home"], ["Reyting", "Рейтинг", "Рейтинг", "Leaderboard"], ["O‘ynash", "Ўйнаш", "Играть", "Play"], ["Do‘kon", "Дўкон", "Магазин", "Shop"], ["Profil", "Профил", "Профиль", "Profile"], ["Sozlamalar", "Созламалар", "Настройки", "Settings"], ["O‘yin ovozlari", "Ўйин овозлари", "Звуки игры", "Game sounds"], ["Fon musiqasi", "Фон мусиқаси", "Фоновая музыка", "Background music"], ["Xabar ovozlari", "Хабар овозлари", "Звуки сообщений", "Message sounds"], ["Navbat signali", "Навбат сигнали", "Сигнал хода", "Turn alert"], ["G‘alaba musiqasi", "Ғалаба мусиқаси", "Музыка победы", "Victory music"], ["Taymer ovozi", "Таймер овози", "Звук таймера", "Timer sound"], ["Vibratsiya", "Вибрация", "Вибрация", "Vibration"], ["Animatsiyalar", "Анимациялар", "Анимации", "Animations"], ["Faqat navbat signali", "Фақат навбат сигнали", "Только сигнал хода", "Turn alerts only"], ["Ovoz balandligi", "Овоз баландлиги", "Громкость", "Volume"], ["Mavzu", "Мавзу", "Тема", "Theme"], ["Kunduzgi", "Кундузги", "Светлая", "Light"], ["Tungi", "Тунги", "Тёмная", "Dark"], ["Ovozni sinash", "Овозни синаш", "Проверить звук", "Test sound"], ["Tiklash", "Тиклаш", "Сбросить", "Reset"], ["Tezkor bo‘limlar", "Тезкор бўлимлар", "Быстрый доступ", "Quick access"], ["Fikr bildirish", "Фикр билдириш", "Обратная связь", "Feedback"], ["Xonaga qo‘shilish", "Хонага қўшилиш", "Войти в комнату", "Join room"], ["Yangi o‘yin", "Янги ўйин", "Новая игра", "New game"], ["Rejim", "Режим", "Режим", "Mode"], ["Jinsingiz", "Жинсингиз", "Ваш пол", "Gender"], ["Xona dizayni", "Хона дизайни", "Дизайн комнаты", "Room theme"], ["Standart", "Стандарт", "Стандарт", "Default"], ["Qo‘shilish", "Қўшилиш", "Войти", "Join"], ["Xona", "Хона", "Комната", "Room"], ["Savol", "Савол", "Вопрос", "Question"], ["Yuborish", "Юбориш", "Отправить", "Send"], ["Savolingizni yozing…", "Саволингизни ёзинг…", "Введите вопрос…", "Enter your question…"], ["Rolingizni taxmin qiling…", "Ролингизни тахмин қилинг…", "Угадайте свою роль…", "Guess your role…"], ["Xabar yozing…", "Хабар ёзинг…", "Введите сообщение…", "Type a message…"], ["Xona kodi (masalan: A1B2C3)", "Хона коди (масалан: A1B2C3)", "Код комнаты (например: A1B2C3)", "Room code (e.g. A1B2C3)"], ["👥 Ishtirokchilar", "👥 Иштирокчилар", "👥 Участники", "👥 Players"], ["💬 Xona chati", "💬 Хона чати", "💬 Чат комнаты", "💬 Room chat"], ["👤 Profilim", "👤 Профилим", "👤 Мой профиль", "👤 My profile"], ["🏆 Reyting (TOP-10)", "🏆 Рейтинг (TOP-10)", "🏆 Рейтинг (ТОП-10)", "🏆 Leaderboard (TOP-10)"], ["🎮 O‘yinga qaytish", "🎮 Ўйинга қайтиш", "🎮 Вернуться в игру", "🎮 Return to game"], ["🛒 Olmos Do‘koni", "🛒 Олмос дўкони", "🛒 Магазин алмазов", "🛒 Diamond shop"], ["🎁 Bonuslar", "🎁 Бонуслар", "🎁 Бонусы", "🎁 Bonuses"], ["🗳 Ovoz berish", "🗳 Овоз бериш", "🗳 Голосование", "🗳 Vote"], ["👁 Rollar", "👁 Роллар", "👁 Роли", "👁 Roles"], ["💡 Topdim", "💡 Топдим", "💡 Угадал", "💡 Guess"], ["Shu yerga savolingizni yuboring.", "Шу ерга саволингизни юборинг.", "Отправьте вопрос сюда.", "Send your question here."]];
+mkTranslations.push(...[["Boshqa o‘yinlar","Бошқа ўйинлар","Другие игры","Other games"],["Yakka o‘yin","Якка ўйин","Одиночная игра","Solo"],["Shu qurilmadagi rekord","Шу қурилмадаги рекорд","Рекорд на устройстве","Best on this device"],["O‘ynash","Ўйнаш","Играть","Play"],["Qayta o‘ynash","Қайта ўйнаш","Заново","Play again"],["Qatorni almashtirib, mashina va to‘siqlardan qoching.","Қаторни алмаштириб, машина ва тўсиқлардан қочинг.","Меняйте полосы и объезжайте машины и препятствия.","Change lanes to dodge traffic and barriers."],["Natija","Натижа","Результат","Score"]]);
 const mkLangs=['uz','uz-Cyrl','ru','en'];
 let mkLanguage='uz';try{const v=mkStore.getItem('mk-language');if(mkLangs.includes(v))mkLanguage=v;}catch(e){}
 const mkOriginal=new WeakMap();
@@ -2285,5 +2319,82 @@ observer.observe(body,{attributes:true,attributeFilter:['class','data-scene']});
 for(const target of [home,roomTab,setup])observer.observe(target,{attributes:true,attributeFilter:['class','style']});
 document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('change',draw);draw()
 })();
-</script></body>
+</script><script>
+(()=>{
+ const el=id=>document.getElementById(id), club=el('arcade'),menu=el('driveMenu'),play=el('drivePlay'),road=el('driveRoad'),pause=el('drivePause'),result=el('driveResult');
+ const key='night-drive-v1-'+(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'guest');
+ const best=()=>Number(mkStore.getItem(key))||0;
+ let ctx,frame,last,score,lives,shield,lane,x,rows,paused,model,prev;
+ function stop(){cancelAnimationFrame(frame);play.hidden=true;menu.hidden=false}
+ el('clubOpen').onclick=()=>{el('driveBest').textContent=best();club.showModal()};
+ club.addEventListener('close',stop);
+ function finish(){
+  stop();
+  const points=Math.floor(score),record=Math.max(points,best());
+  if(record>best())mkStore.setItem(key,String(record));
+  el('driveBest').textContent=record;result.hidden=false;result.querySelector('b').textContent=points;
+  el('driveStart').firstElementChild.hidden=true;el('driveStart').lastElementChild.hidden=false;
+ }
+ function steer(dir){if(!paused)lane=Math.max(0,Math.min(2,lane+dir))}
+ el('driveLeft').onclick=()=>steer(-1);el('driveRight').onclick=()=>steer(1);
+ function freeze(value){
+  paused=value;pause.textContent=value?'▶':'Ⅱ';last=0;
+  cancelAnimationFrame(frame);if(!value)frame=requestAnimationFrame(tick)
+ }
+ pause.onclick=()=>freeze(!paused);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!play.hidden)freeze(true)});
+ club.addEventListener('keydown',e=>{
+  if(!play.hidden&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();if(!e.repeat)steer(e.key==='ArrowLeft'?-1:1)}
+ });
+ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+ function car(x,y,i){
+  const color=['#43f4ae','#fff8db','#bed4ee','#6e86ab','#f94b4e'][i],w=[28,31,30,31,34][i];
+  for(const side of [-1,1])for(const dy of [-30,17])rect(x+side*w-3,y+dy,7,17,'#060d1b');
+  ctx.fillStyle=color;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w,y-44,2*w,88,i===1?6:16);else ctx.rect(x-w,y-44,2*w,88);ctx.fill();
+  rect(x-w+4,y-30,2*w-8,3,'#ffffff7a');
+  if(i===1)rect(x-w,y+8,2*w,5,'#ff9d31');
+  if(i===4)rect(x-w+3,y+31,2*w-6,4,'#111b30');
+  rect(x-w+5,y-25,2*w-10,16,'#173049');rect(x-w+5,y+17,2*w-10,12,'#142337');
+  for(const dx of [-w+6,w-16]){rect(x+dx,y-39,10,6,'#fff8ae');rect(x+dx,y+33,10,7,'#ff332d')}
+ }
+ function tick(now){
+  if(!club.open||paused||play.hidden)return;
+  const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+  const speed=Math.min(680,255+score*.15),dist=speed*dt;
+  score+=dist*.18;shield-=dt;x+=Math.sign(140+160*lane-x)*Math.min(dt*920,Math.abs(140+160*lane-x));
+  rect(0,0,600,1000,'#0b4541');rect(54,0,492,1000,'#122139');
+  for(const a of [54,542])rect(a,0,4,1000,'#adc7d9');
+  for(let y=score/.18%120-120;y<1000;y+=120){
+   for(const a of [220,380])rect(a,y,5,54,'#ccdaea');
+   for(const a of [20,564])rect(a,y,16,20,'#ffde85')
+  }
+  rows=rows.filter(r=>r.y<1060);
+  if(!rows.length||rows[rows.length-1].y>Math.max(250,400-score*.065)){
+   const safe=Math.max(0,Math.min(2,prev+Math.floor(Math.random()*3)-1));prev=safe;
+   const lanes=[0,1,2].filter(i=>i!==safe);
+   if(score<500||Math.random()<.3)lanes.splice(Math.floor(Math.random()*2),1);
+   rows.push({y:-50,items:lanes.map(i=>({x:140+i*160,type:score>300&&Math.random()<.4?0:1+Math.floor(Math.random()*4)}))})
+  }
+  for(const row of rows){
+   row.y+=dist;
+   for(const o of row.items){
+    if(o.type)car(o.x,row.y,o.type);
+    else{rect(o.x-52,row.y-15,104,30,'#ff672e');for(let i=-42;i<50;i+=30)rect(o.x+i,row.y-15,13,30,'white')}
+    if(shield<=0&&Math.abs(o.x-x)<(o.type?56:76)&&Math.abs(row.y-815)<(o.type?82:55)){
+     shield=2;if(--lives===0)return finish()
+    }
+   }
+  }
+  ctx.globalAlpha=shield>0 ? .55 : 1;car(x,815,model);ctx.globalAlpha=1;
+  rect(0,0,600,77,'#071425ec');ctx.font='bold 37px Arial';ctx.fillStyle='#ff5868';ctx.fillText('♥'.repeat(lives),18,51);
+  ctx.fillStyle='white';ctx.fillText(Math.floor(score),244,51);ctx.font='22px Arial';ctx.fillText(el('driveModel').value,462,48);
+  frame=requestAnimationFrame(tick)
+ }
+ el('driveStart').onclick=()=>{
+  ctx=road.getContext('2d');model=el('driveModel').selectedIndex;
+  score=shield=0;rows=[];prev=lane=1;x=300;lives=3;menu.hidden=true;play.hidden=false;freeze(false)
+ }
+})();
+</script>
+</body>
 </html>
