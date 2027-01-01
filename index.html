@@ -2344,7 +2344,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='math'?'/quick_math.js?v=3':key==='nj'?'/neon_jump.js?v=2':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='math'?'/quick_math.js?v=4':key==='nj'?'/neon_jump.js?v=2':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
