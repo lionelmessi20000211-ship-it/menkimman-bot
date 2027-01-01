@@ -7,7 +7,13 @@
   let group = params.startsWith("ndg_") ? params.slice(4) : "";
   let invite = params.startsWith("ndr_") ? params.slice(4) : "";
   const cars = ["Matiz", "Damas", "Nexia 3", "Gentra", "Tracker"],
-    modes = { solo: "Yakka o‘yin", race: "Poyga", survival: "Survival" };
+    modes = {
+      rush: "Rush 60",
+      solo: "Yakka o‘yin",
+      race: "Poyga",
+      survival: "Survival",
+    };
+  const single = () => mode === "solo" || mode === "rush";
   let ws,
     state,
     nowAt,
@@ -38,17 +44,17 @@
       if (link.readyState < 2) link.close();
     }, 10000);
     link.onopen = () =>
-      link.send(JSON.stringify({ board: true, mode: "solo", auth: initData }));
+      link.send(JSON.stringify({ board: true, mode, auth: initData }));
     link.onmessage = (e) => {
       const data = JSON.parse(e.data);
       if (lookup !== link || data.phase !== "board") return;
       accountBest = data.best;
-      if (mode === "solo" && !invite)
+      if (single() && !invite)
         $("personal").textContent = "Akkaunt rekordi · " + accountBest;
     };
     link.onclose = () => {
       clearTimeout(timeout);
-      if (lookup === link && accountBest === null && mode === "solo" && !invite)
+      if (lookup === link && accountBest === null && single() && !invite)
         $("personal").textContent = "Rekord olinmadi";
     };
   }
@@ -82,6 +88,7 @@
 #nd h2{font-size:26px;margin:10px 0}
 #nd #mute{width:44px}
 #nd .list{max-height:40dvh;overflow:auto}
+#nd #modesND{display:grid;grid-template-columns:1fr 1fr;gap:7px}#nd #modesND button{width:100%;min-height:40px}#nd #rush.chosen{color:#231329;background:linear-gradient(105deg,#ffbe56,#ffe887)}
 #nd #asphalt{width:100%;height:auto;display:block;margin:6px auto;border-radius:15px;max-width:min(38vh,390px);max-width:min(38dvh,390px);touch-action:none}
 #nd #controls button{font-size:22px;touch-action:none}
 #nd #garage{display:block;width:100%;max-height:104px;object-fit:contain}
@@ -113,7 +120,7 @@
 <div id="ndHome">
 <canvas id="garage" width="600" height="160"></canvas>
 <select id="model" aria-label="Mashina">${cars.map((s) => "<option>" + s + "</option>").join("")}</select>
-<div id="modesND" class="buttons"><button id="solo">Yakka o‘yin</button><button id="race">Poyga</button><button id="survival">Survival</button></div>
+<div id="modesND" class="buttons"><button id="solo">Yakka o‘yin</button><button id="rush">Rush 60</button><button id="race">Poyga</button><button id="survival">Survival</button></div>
 <p id="hint"></p><div id="personal"></div>
 <button class="primary" id="launchDrive"></button>
 <button id="groupSend">Guruhga yuborish</button>
@@ -200,16 +207,17 @@
     $("hint").textContent = invite
       ? "Mashinani tanlang va do‘stlaringizga qo‘shiling."
       : {
+          rush: "60 soniya · To‘qnashuv −3 s. Tanga yig‘ing, qalqon va sekinlatish avtomatik ishlaydi. Yo‘lning chap yoki o‘ng tomonini bosing.",
           solo: "Bonusni oling va pastdagi tugma bilan ishlating. Ikkinchi bonus zaxirada saqlanadi.",
           race: "2–6 kishi. Bir xil yo‘lda eng uzoqqa borgan g‘olib.",
           survival:
             "2–8 kishi. Moy, chaqmoq va tumandan foydalaning. Oxirgi qolgan g‘olib.",
         }[mode];
-    if (mode === "solo" && !invite) getBest();
+    if (single() && !invite) getBest();
     else $("personal").textContent = "";
     $("launchDrive").textContent = invite
       ? "Qo‘shilish"
-      : mode === "solo"
+      : single()
         ? "▶ O‘ynash"
         : "Xona yaratish";
     $("groupSend").hidden = !!invite || mode !== "solo";
@@ -396,13 +404,15 @@
       flush();
       display({ ...state, pause: solo.pause });
     } else if (!solo.pause && !solo.fx.slip && (cmd === "L" || cmd === "R")) {
-      solo.goal = Math.max(0, Math.min(2, solo.goal + (cmd === "R" ? 1 : -1)));
+      solo.goal = Math.max(0, Math.min(3, solo.goal + (cmd === "R" ? 1 : -1)));
     }
   }
   function startLocal(initial) {
     accountBest = initial.best ?? accountBest;
     solo = {
       challenge: true,
+      penalty: 0,
+      coins: 0,
       reserve: "",
       rival: initial.rival,
       beat: 0,
@@ -488,7 +498,7 @@
     if (!t.slip) a.lane += Math.sign(a.goal - a.lane);
     const power = { nitro: 5, shield: 30, slow: 8, ghost: 7, wave: 3 };
     const use = a.use && a.item;
-    a.batch += a.lane + (use ? 3 : 0);
+    a.batch += a.lane + (use ? 4 : 0);
     a.use = false;
     for (const k in t) {
       if (t[k] > 0.05) t[k] -= 0.05;
@@ -499,7 +509,7 @@
       a.item = a.reserve;
       a.reserve = "";
     }
-    let v = Math.min(180, 76 + Math.floor(a.d / 230) * 8);
+    let v = Math.min(170, 116 + Math.floor(a.d / 180) * 9);
     if (t.nitro) v *= 1.28;
     if (t.slow || t.hole || t.slip) v *= 0.56;
     a.speed = v;
@@ -521,6 +531,20 @@
         crash = false;
       for (const [x, k] of items) {
         const gap = Math.abs(a.x - x);
+        if (mode === "rush" && ["coin", "shield", "slow"].includes(k)) {
+          if (gap < 0.48) {
+            a.picked = [at, x];
+            if (k === "coin") {
+              const bonus = 30 + 10 * Math.min(5, ++a.coins);
+              a.points += bonus;
+              notice("Tanga ×" + a.coins + "   +" + bonus);
+            } else {
+              t[k] = k === "slow" ? 5 : 60;
+              notice(k === "slow" ? "Sekinlatish · 5 s" : "Qalqon yoqildi");
+            }
+          } else if (k === "coin") a.coins = 0;
+          continue;
+        }
         if (k in power || k === "repair") {
           if (gap < 0.48) {
             if (k === "repair") a.hp = Math.min(3, a.hp + 1);
@@ -541,6 +565,20 @@
           if (t.wave) break;
           if (t.ghost) break;
           a.combo = 0;
+          if (mode === "rush") {
+            if (!t.safe) {
+              if (t.shield) {
+                delete t.shield;
+                notice("Qalqon asradi!");
+              } else {
+                a.penalty = Math.min(1200-a.steps,a.penalty+60);
+                a.coins = 0;
+                notice("To‘qnashuv  −3 s");
+              }
+              t.safe = 1.5;
+            }
+            break;
+          }
           if (k === "hole" || k === "oil") {
             if (t.shield) delete t.shield;
             else t[k === "hole" ? "hole" : "slip"] = 0.55;
@@ -556,7 +594,7 @@
           break;
         }
         if (
-          gap < 0.8 &&
+          gap < (mode === "rush" ? 0.95 : 0.8) &&
           ["car", "van", "truck", "brake", "oncoming"].includes(k)
         )
           near = true;
@@ -575,7 +613,10 @@
         notice("Jon tiklandi!  +1 ♥");
       }
     } else a.life = 0;
-    a.done = a.hp === 0 || a.steps >= 18000;
+    a.done =
+      mode === "rush"
+        ? a.steps + a.penalty >= 1200
+        : a.hp === 0 || a.steps >= 18000;
   }
   function send(cmd) {
     if (solo) return localInput(cmd);
@@ -618,7 +659,7 @@
           auth: initData,
           local: true,
           resume,
-          version: 5,
+          version: 6,
           board,
           mode,
           join: board ? "" : invite,
@@ -654,7 +695,7 @@
         phase = "board";
         $("tip").textContent = "";
         $("myRank").textContent =
-          "Rekordingiz · " + s.best + (mode === "solo" ? "" : " m");
+          "Rekordingiz · " + s.best + (single() ? "" : " m");
         list("table", s.top);
         return;
       }
@@ -663,7 +704,7 @@
         return;
       }
       if (s.local) {
-        if (s.version !== 5) {
+        if (s.version !== 6) {
           home("Serverni yangilang va o‘yinni qayta oching.");
           return;
         }
@@ -730,7 +771,8 @@
         visualRows.set(
           at,
           items.filter(
-            ([lane, k]) => lane !== x || (!names[k] && k !== "repair"),
+            ([lane, k]) =>
+              lane !== x || (!names[k] && k !== "repair" && k !== "coin"),
           ),
         );
       solo.picked = null;
@@ -781,19 +823,18 @@
       screen("ndEnd");
       if (s.saved === false && me.d > 0)
         $("tip").textContent = "Natijani saqlab bo‘lmadi.";
-      if (mode === "solo" && s.saved !== false)
+      if (single() && s.saved !== false)
         accountBest = Math.max(accountBest ?? 0, me.score);
-      $("summary").textContent =
-        mode === "solo"
-          ? (s.saved !== false && me.score > record
-              ? "Yangi rekord! · "
-              : "Natija · ") + me.score
-          : "G‘olib · " + s.players[0].n;
+      $("summary").textContent = single()
+        ? (s.saved !== false && me.score > record
+            ? "Yangi rekord! · "
+            : "Natija · ") + me.score
+        : "G‘olib · " + s.players[0].n;
       list(
         "podium",
         s.players.map((p) => [
           p.n,
-          mode === "solo" ? p.score : Math.floor(p.d) + " m",
+          single() ? p.score : Math.floor(p.d) + " m",
         ]),
       );
     } else {
@@ -806,9 +847,10 @@
         render();
       }
       if (controlsChanged) {
-        $("pause").hidden = mode !== "solo";
+        $("pause").hidden = !single();
         $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-        $("power").hidden = mode !== "survival" && !solo?.challenge;
+        $("power").hidden =
+          mode === "rush" || (mode !== "survival" && !solo?.challenge);
         $("power").disabled = !me.item;
         $("power").textContent = solo?.challenge
           ? names[me.item] || "Bonus"
@@ -819,12 +861,13 @@
   }
   for (const key of Object.keys(modes))
     $(key).onclick = () => {
+      if (mode !== key) accountBest = null;
       mode = key;
       home();
     };
   $("model").onchange = preview;
   $("launchDrive").onclick = () => connect();
-  $("again").onclick = () => (mode === "solo" ? connect() : home());
+  $("again").onclick = () => (single() ? connect() : home());
   $("leave").onclick = () => {
     invite = "";
     home();
@@ -881,15 +924,20 @@
     touch = null;
     if (Math.abs(dx) > 20 && Math.abs(dx) > Math.abs(dy))
       send(dx > 0 ? "R" : "L");
+    else if (Math.hypot(dx, dy) < 15) {
+      const rect = road.getBoundingClientRect();
+      send(e.clientX < rect.left + rect.width / 2 ? "L" : "R");
+    }
   };
-  shell.addEventListener("keydown", (e) => {
+  document.addEventListener("keydown", (e) => {
+    if (!shell.open || $("nd").hidden) return;
     if (
       !e.repeat &&
       !$("ndGame").hidden &&
-      ["ArrowLeft", "ArrowRight"].includes(e.key)
+      ["ArrowLeft", "ArrowRight", "a", "d", "A", "D"].includes(e.key)
     ) {
       e.preventDefault();
-      send(e.key === "ArrowLeft" ? "L" : "R");
+      send(e.key === "ArrowLeft" || e.key.toLowerCase() === "a" ? "L" : "R");
     }
   });
   shell.addEventListener("close", disconnect);
@@ -1055,7 +1103,7 @@
     );
     preview();
   };
-  const lane = (x) => 140 + 160 * x;
+  const lane = (x) => 120 + 120 * x;
   let seed = 121;
   function rnd() {
     seed = (seed * 16807) % 2147483647;
@@ -1221,7 +1269,8 @@
     for (let y = ((d * scaleY) % 740) - 740; y < 1000; y += 740)
       g.drawImage(tile, 0, Math.floor(y));
     for (let y = ((d * scaleY) % 146) - 146; y < 1000; y += 146)
-      for (const x of [220, 380]) box(g, x - 2.7, y, 5.4, 71, "#ecf4ff", 1);
+      for (const x of [180, 300, 420])
+        box(g, x - 2.7, y, 5.4, 71, "#ecf4ff", 1);
     for (const s of [1, -1]) {
       g.save();
       if (s < 0) {
@@ -1367,6 +1416,8 @@
           : a.combo
             ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo]
             : "Yaqin o‘ting · combo yig‘ing";
+    if (mode === "rush")
+      tip = a.fx.shield ? "Qalqon faol" : "Tangalarni ketma-ket oling";
     if (a.reserve)
       label(g, "Zaxira · " + names[a.reserve], 300, 790, 19, "#9effdf");
     if (a.item === "nitro" && a.steps < 68) tip = "Nitroni bosing!";
@@ -1494,6 +1545,18 @@
       g.lineWidth = 4;
       g.stroke();
       label(g, k === "oil" ? "≈" : "!", x, y + 10, 31);
+    } else if (k === "coin") {
+      halo(g, x, y, 53, "#ffae2599");
+      circle(g, x, y, 25, "#b96a14");
+      circle(g, x, y - 3, 24, "#fff59a");
+      circle(
+        g,
+        x,
+        y - 3,
+        20,
+        grad(g, x, y - 23, x, y + 17, "#ffdf44", "#ff9c14"),
+      );
+      label(g, "★", x, y + 6, 26, "#a65308");
     } else {
       const color =
         {
@@ -1582,7 +1645,7 @@
       rain = climate(d) === 3,
       snow = climate(d) === 4;
     street(d, ts);
-    const center = mode === "solo" ? 721 : 651;
+    const center = single() ? 721 : 651;
     for (const [at, items] of visualRows) {
       const gap = at - d,
         y = center - gap * scaleY;
@@ -1603,7 +1666,21 @@
             ox += dir * (42 - gap) * 14;
           }
         }
-        obstacle(ox, y, k);
+        // All projections cross the player at exactly the server impact distance.
+        const rate = { car: 12.8, van: 11.4, truck: 10.6, oncoming: 13.6 }[k];
+        if (rate) {
+          const cy = center - gap * rate;
+          if (cy < -245 || cy > 1150) continue;
+          const model =
+            k === "truck" || k === "van"
+              ? 1
+              : k === "oncoming"
+                ? 4
+                : at % 2
+                  ? 3
+                  : 2;
+          drawCar(ox, cy, model, k === "truck" ? 1.13 : 0.94, Math.PI, true);
+        } else obstacle(ox, y, k);
         if (k === "train" && gap > 42)
           label(g, "⚠", lane(target), 158, 33, "#ffb957");
       }
@@ -1640,13 +1717,12 @@
       x,
       center,
       p.c,
-      1.21,
+      1.04,
       p.fx.includes("slip") ? 0.23 * Math.sin(ts / 60) : tilt,
       true,
     );
     g.globalAlpha = 1;
-    if (mode !== "solo")
-      label(g, me.hp ? "Siz" : p.n, x, center - 70, 24, "#76ffca");
+    if (!single()) label(g, me.hp ? "Siz" : p.n, x, center - 70, 24, "#76ffca");
     if (rain) {
       for (let j = 0; j < 3; j++) {
         g.strokeStyle = ["#90c3e542", "#a1cdee29", "#8abded52"][j];
@@ -1681,26 +1757,46 @@
       162,
       grad(g, 0, 0, 0, 162, "#010b1dec", "#011126ce", "#01142500"),
     );
-    for (let j = 0; j < 3; j++) {
-      g.save();
-      g.translate(30 + j * 33, 38);
-      g.fillStyle =
-        j < me.hp
-          ? grad(g, 0, -9, 0, 15, "#ff7775", "#ff343a", "#da0b26")
-          : "#45506a";
-      g.fill(heart);
-      g.restore();
-    }
+    if (mode === "rush" && solo) {
+      const left = Math.max(0, 60 - (solo.steps + solo.penalty) / 20);
+      label(
+        g,
+        left.toFixed(1) + " s",
+        18,
+        52,
+        32,
+        left <= 10 ? "#ff5968" : "#ffe27a",
+        "left",
+      );
+      box(
+        g,
+        14,
+        6,
+        (572 * left) / 60,
+        5,
+        left <= 10 ? "#ff5968" : "#ffd451",
+        2,
+      );
+    } else
+      for (let j = 0; j < 3; j++) {
+        g.save();
+        g.translate(30 + j * 33, 38);
+        g.fillStyle =
+          j < me.hp
+            ? grad(g, 0, -9, 0, 15, "#ff7775", "#ff343a", "#da0b26")
+            : "#45506a";
+        g.fill(heart);
+        g.restore();
+      }
     const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-    const title =
-      mode === "solo"
-        ? fmt(me.score)
-        : mode === "survival"
-          ? s.players.filter((q) => q.hp).length +
-            "/" +
-            s.players.length +
-            " qoldi"
-          : s.players.indexOf(me) + 1 + "/" + s.players.length + " o‘rin";
+    const title = single()
+      ? fmt(me.score)
+      : mode === "survival"
+        ? s.players.filter((q) => q.hp).length +
+          "/" +
+          s.players.length +
+          " qoldi"
+        : s.players.indexOf(me) + 1 + "/" + s.players.length + " o‘rin";
     g.textAlign = "center";
     g.font = "900 62px Arial";
     g.fillStyle = "#fff";
@@ -1708,7 +1804,7 @@
     g.shadowBlur = small ? 0 : 7;
     g.fillText(title, 300, 66, 302);
     g.shadowBlur = 0;
-    if (mode === "solo") {
+    if (single()) {
       label(g, "Rekord", 294, 105, 27, "white", "right");
       label(
         g,

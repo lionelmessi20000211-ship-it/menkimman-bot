@@ -390,3 +390,47 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(room.players[1].lane,1)
         await guest.close()
         await host.close()
+
+class FourLaneTests(unittest.TestCase):
+    def test_four_lane_waves(self):
+        for mode in ('solo','rush','race','survival'):
+            m=Match(mode)
+            m.width=4
+            m.rng.seed(9)
+            seen=set()
+            for i in range(400):
+                before=m.last_safe
+                m.generate()
+                self.assertEqual(abs(m.last_safe-before),1)
+                obstacles=[x for x,k,_ in m.rows[i][1] if k in ('car','van','truck','oncoming')]
+                self.assertNotIn(m.last_safe,obstacles)
+                seen.update(obstacles)
+            self.assertEqual(seen,{0,1,2,3})
+
+    def test_rush_clock_and_score(self):
+        m=Match('rush')
+        p=player(4)
+        m.width=p.width=4
+        m.join(p)
+        m.challenge=True
+        m.phase='run'
+        p.steer(1)
+        p.steer(1)
+        self.assertEqual(p.lane,3)
+        m.challenge_row(p,[[1,'coin',1]])
+        self.assertEqual(p.score,40)
+        m.challenge_row(p,[[1,'shield',1]])
+        m.challenge_row(p,[[1,'car',1]])
+        self.assertEqual(p.penalty,0)
+        p.timers.clear()
+        m.challenge_row(p,[[1,'car',1]])
+        self.assertEqual(p.penalty,60)
+        self.assertEqual(p.hp,3)
+        while m.phase=='run' and p.steps<1201:
+            m.tick()
+        self.assertEqual(p.steps+p.penalty,1200)
+        db=Records(':memory:')
+        self.addCleanup(db.db.close)
+        db.save(0,'rush',p)
+        self.assertEqual(db.best(0,'rush',4),int(p.score))
+        self.assertEqual(db.best(0,'solo',4),0)

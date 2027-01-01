@@ -16,7 +16,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 ROOT = Path(__file__).resolve().parent
 CARS = ("Matiz", "Damas", "Nexia 3", "Gentra", "Tracker")
-MODES = ("solo", "race", "survival")
+MODES = ("solo", "rush", "race", "survival")
 ATTACKS = ("oil", "bolt", "fog")
 STEP = 0.05
 POWER = {"nitro": 5, "shield": 30, "slow": 8, "ghost": 7, "wave": 3}
@@ -52,7 +52,7 @@ class Records:
         ).fetchall()
 
     def save(self, scope, mode, p):
-        score = int(p.score if mode == "solo" else p.d)
+        score = int(p.score if mode in ("solo","rush") else p.d)
         changed = False
         with self.db:
             for group in {0, scope}:
@@ -94,7 +94,9 @@ class Driver:
         self.name = " ".join(user["full_name"].split())[:18] or "Player"
         self.car = car
         self.lane = self.x = 1
+        self.width = 3
         self.d = self.score = self.dead = self.next_row = 0
+        self.penalty = self.coins = 0
         self.hp = 3
         self.timers = {}
         self.item = ""
@@ -107,7 +109,7 @@ class Driver:
 
     def steer(self, direction):
         if self.hp and not self.timers.get("slip"):
-            self.lane = max(0, min(2, self.lane + direction))
+            self.lane = max(0, min(self.width-1, self.lane + direction))
 
     def hit(self):
         if self.timers.get("safe"):
@@ -138,6 +140,7 @@ class Match:
         self.age = self.elapsed = self.count = 0
         self.rows = {}
         self.rng = random.Random()
+        self.width = 3
         self.last_safe = 1
         self.challenge = False
         self.powers = []
@@ -166,7 +169,39 @@ class Match:
             self.phase = "count"
             self.count = 3 if self.mode != "solo" else 1
 
+    def fast_wave(self):
+        rng = self.rng
+        i = self.index
+        # Always leave a connected escape route through consecutive waves.
+        safe = rng.choice([x for x in range(4) if abs(x-self.last_safe)==1])
+        self.last_safe = safe
+        self.last_d += max(39, 49 - self.last_d * .004)
+        lanes = [x for x in range(4) if x != safe]
+        rng.shuffle(lanes)
+        count = 2 + int(i > 3 and rng.random() < min(.75, i/50))
+        if i == 0:
+            lanes.remove(1)
+        items = [[x, rng.choice(("car","van","truck","car","oncoming")), x]
+                 for x in lanes[:count]]
+        if self.mode == "rush":
+            bonus = {3:"shield", 9:"slow"}.get(i % 12, "coin")
+        elif self.mode == "solo":
+            bonus = ("nitro","shield","slow","ghost","wave")[(i//3)%5] if i%3==0 else None
+            if i%6==5:
+                items[0][1] = rng.choice(("cone","barrier","oil","crate"))
+        else:
+            options = ["nitro","shield","slow","repair"]
+            if self.mode == "survival":
+                options += ["attack","bolt","fog"]*2
+            bonus = rng.choice(options) if i%4==2 else None
+        if bonus:
+            items.append([safe, bonus, safe])
+        self.rows[i] = [int(self.last_d), items]
+        self.index += 1
+
     def generate(self):
+        if self.width == 4:
+            return self.fast_wave()
         # Rows are indexed by track position, so every client sees the same course.
         rng = self.rng
         safe = rng.choice([x for x in range(3) if abs(x - self.last_safe) <= 1])
@@ -252,6 +287,8 @@ class Match:
             p.item, p.reserve = p.reserve, ""
         p.activate = False
         speed = min(180, 76 + int(p.d / 230) * 8)
+        if self.width == 4:
+            speed = min(170, 116 + int(p.d / 180) * 9)
         speed *= 1.28 if "nitro" in t else 1
         speed *= .56 if any(k in t for k in ("slow", "hole", "slip")) else 1
         p.speed = int(speed)
@@ -263,6 +300,8 @@ class Match:
         if row and p.d >= row[0]:
             p.next_row += 1
             self.challenge_row(p, row[1])
+        if self.mode == "rush" and p.steps + p.penalty >= 1200:
+            self.phase = "end"
         if p.hp == 1 and not p.rescued:
             p.life_ticks += 1
             if p.life_ticks >= 240:
@@ -278,6 +317,16 @@ class Match:
         crash = False
         for x, k, _ in items:
             gap = abs(p.x - x)
+            if self.mode == "rush" and k in ("coin","shield","slow"):
+                if gap < .48:
+                    if k == "coin":
+                        p.coins += 1
+                        p.score += 30 + min(5, p.coins) * 10
+                    else:
+                        p.timers[k] = 5 if k == "slow" else 60
+                elif k == "coin":
+                    p.coins = 0
+                continue
             if k in POWER or k == "repair":
                 if gap < .48:
                     if k == "repair":
@@ -292,13 +341,20 @@ class Match:
                 if "ghost" in p.timers or "wave" in p.timers:
                     return
                 p.combo = 0
+                if self.mode == "rush":
+                    if "safe" not in p.timers:
+                        if not p.timers.pop("shield", 0):
+                            p.penalty = min(1200-p.steps, p.penalty+60)
+                            p.coins = 0
+                        p.timers["safe"] = 1.5
+                    break
                 if k in ("hole", "oil"):
                     if not p.timers.pop("shield", 0):
                         p.timers["hole" if k == "hole" else "slip"] = .55
                 else:
                     p.hit()
                 break
-            if gap < .8 and k in TRAFFIC:
+            if gap < (.95 if self.mode == "rush" else .8) and k in TRAFFIC:
                 near = True
         if not crash and near and "wave" not in p.timers and "ghost" not in p.timers:
             p.combo = min(4, p.combo + 1)
@@ -310,6 +366,8 @@ class Match:
         if self.challenge:
             return self.challenge_step(p)
         speed = min(240, 60 + int(p.d / 240) * 10)
+        if self.width == 4:
+            speed = min(175, 114 + int(p.d / 200)*9)
         speed *= 1.28 if "nitro" in t else 1
         speed *= 0.56 if any(k in t for k in ("slow", "bolt", "hole", "slip")) else 1
         p.speed = int(speed)
@@ -335,7 +393,7 @@ class Match:
                 if gap < 0.7 and k in ("car", "van", "truck"):
                     p.score += 15
                 continue
-            if k in ("car", "van", "truck", "wreck", "barrier", "cone", "train"):
+            if k in ("car", "van", "truck", "oncoming", "wreck", "barrier", "cone", "train"):
                 p.hit()
             elif k in ("hole", "oil"):
                 if not t.pop("shield", 0):
@@ -588,12 +646,12 @@ class Arcade:
                 await track(32)
         else:
             await track(48)
-        initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,"solo",p.uid))
+        initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,m.mode,p.uid))
         if m.challenge:
-            initial.update(version=5, rival=self.records.rival(m.group,p.uid))
+            initial.update(version=6 if m.width==4 else 5, rival=self.records.rival(m.group,p.uid) if m.mode=="solo" else None)
             if p.steps:
                 initial["checkpoint"] = dict(
-                    steps=p.steps, lane=p.lane, goal=p.lane, x=p.x, d=p.d, points=p.score,
+                    steps=p.steps, penalty=p.penalty, coins=p.coins, lane=p.lane, goal=p.lane, x=p.x, d=p.d, points=p.score,
                     hp=p.hp, fx=p.timers, item=p.item, reserve=p.reserve, combo=p.combo,
                     life=p.life_ticks, rescued=p.rescued, speed=p.speed
                 )
@@ -609,13 +667,13 @@ class Arcade:
             if msg.data == "hold":
                 continue
             batch = msg.data
-            if not 1 <= len(batch) <= 20 or set(batch) - set("012345" if m.challenge else "012"):
+            if not 1 <= len(batch) <= 20 or set(batch) - set("01234567" if m.width==4 else "012345" if m.challenge else "012"):
                 raise ValueError("Boshqaruv xato")
             if (steps + len(batch)) * STEP > time.monotonic() - started + .35:
                 raise ValueError("O‘yin vaqtini tekshirib bo‘lmadi")
             for action in batch:
-                p.activate = int(action) >= 3
-                lane = int(action) % 3
+                p.activate = int(action) >= m.width
+                lane = int(action) % m.width
                 if abs(lane - p.lane) > 1:
                     raise ValueError("Yo‘lak xato")
                 p.steer(lane - p.lane)
@@ -701,11 +759,13 @@ class Arcade:
             car = data.get("car")
             if type(car) != int or not 0 <= car < len(CARS):
                 raise ValueError("Mashina xato")
-            local = not room and mode == "solo" and data.get("local") is True
+            local = not room and mode in ("solo","rush") and data.get("local") is True
+            if mode == "rush" and (not local or data.get("version") != 6):
+                raise ValueError("Rush rejimini yangilang")
             if resume:
                 previous = self.recovery.get(uid)
                 if (not local or not previous or previous.code != resume
-                        or previous.group != group or data.get("version") != 5):
+                        or previous.mode != mode or previous.group != group or data.get("version") != (6 if previous.width==4 else 5)):
                     raise ValueError("Poygani tiklash vaqti tugadi. Qayta boshlang.")
                 m = self.recovery.pop(uid)
                 p = m.players[uid]
@@ -716,10 +776,14 @@ class Arcade:
                 game = room or Match(mode, group)
                 if room and (game.mode == "solo" or uid in game.players):
                     raise ValueError("Kirish yopiq")
+                width = 4 if data.get("version")==6 else 3
+                if room and game.width != width:
+                    raise ValueError("Ikkala o‘yinchi ham mini-appni qayta ochishi kerak.")
+                p.width = game.width = width
                 game.join(p)
                 m = game
                 self.recovery.pop(uid, None)
-                m.challenge = local and data.get("version") == 5
+                m.challenge = local and data.get("version") in (5,6)
             self.live[uid] = m
             if not room and not local:
                 self.rooms[m.code] = m

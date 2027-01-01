@@ -778,7 +778,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 </style>
 <header><button id="clubBack" hidden aria-label="O‘yinlar">‹</button><strong id="clubLabel" data-mk-i18n="48">Boshqa o‘yinlar</strong><form method="dialog"><button aria-label="×">×</button></form></header>
 <div id="clubList">
-<button id="pickDrive"><b>NIGHT DRIVE</b><small>Yakka · Poyga · Survival</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M10 110L40 0H60L90 110" fill="#193755" stroke="#5a94b5"/><path d="M50 0V110" stroke="#fff" stroke-dasharray="12 12"/><rect x="29" y="27" rx="12" width="42" height="68" fill="#2de9aa"/><path d="M34 43Q50 36 66 43V77H34Z" fill="#051e33"/><rect x="36" y="51" width="28" height="19" rx="4" fill="#38ecae"/><path d="M34 85h10m12 0h10" stroke="#ff4d46" stroke-width="6"/></svg></button>
+<button id="pickDrive"><b>NIGHT DRIVE</b><small>4 qator · Rush 60 · Poyga</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M10 110L40 0H60L90 110" fill="#193755" stroke="#5a94b5"/><path d="M50 0V110" stroke="#fff" stroke-dasharray="12 12"/><rect x="29" y="27" rx="12" width="42" height="68" fill="#2de9aa"/><path d="M34 43Q50 36 66 43V77H34Z" fill="#051e33"/><rect x="36" y="51" width="28" height="19" rx="4" fill="#38ecae"/><path d="M34 85h10m12 0h10" stroke="#ff4d46" stroke-width="6"/></svg></button>
 <button id="pickJump"><b>NEON JUMP</b><small>Sakrash · Combo · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M8 66h36v55H8zM59 81h36v35H59z" fill="#3d346d"/><ellipse cx="26" cy="66" rx="18" ry="6" fill="#58ffda"/><ellipse cx="77" cy="81" rx="18" ry="6" fill="#ffad47"/><path d="M26 59Q53 -26 77 70" stroke="#d6c8ff" stroke-dasharray="4 5" stroke-width="2" fill="none"/><circle cx="44" cy="24" r="14" fill="#27dfbb" stroke="#adfff1" stroke-width="2"/><circle cx="40" cy="19" r="4" fill="white"/></svg></button>
 <button id="pickMath"><b>1+2=3</b><small>Tez hisob · Vaqt · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><g transform="rotate(12 50 55)"><rect x="18" y="14" width="64" height="84" rx="14" fill="#ff9467"/><rect x="24" y="19" width="52" height="31" rx="8" fill="#29182b"/><path d="M37 31v4m26-4v4m-19 4q6 6 12 0" stroke="#ffe6a4" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M26 64h48M26 82h30" stroke="#ffe6a4" stroke-dasharray="12 6" stroke-width="12"/><rect x="62" y="76" width="12" height="12" fill="#82344a"/></g></svg></button></div>
 <section id="mathGame" hidden></section>
@@ -2344,7 +2344,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='math'?'/quick_math.js?v=2':key==='nj'?'/neon_jump.js?v=1':'/night_drive.js?v=6';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='math'?'/quick_math.js?v=2':key==='nj'?'/neon_jump.js?v=1':'/night_drive.js?v=7';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
