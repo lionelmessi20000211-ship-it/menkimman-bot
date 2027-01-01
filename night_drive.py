@@ -262,7 +262,7 @@ class Match:
             if not p.hp:
                 p.dead = self.elapsed
         alive = sum(bool(p.hp) for p in live)
-        if not alive or (self.mode == "survival" and alive <= 1) or self.elapsed >= 900:
+        if not alive or (self.mode == "survival" and alive <= 1) or self.elapsed >= 899.99999:
             self.phase = "end"
 
     def order(self):
@@ -445,6 +445,47 @@ class Arcade:
             await asyncio.sleep(0.4 if m.phase == "wait" or m.paused else 0.1)
         await ws.close()
 
+    async def solo_stream(self, ws, m, p):
+        """Send track segments ahead. Replay only steering inputs, never accept points."""
+        m.phase = "run"
+        started = time.monotonic()
+        steps = 0
+
+        async def track(count):
+            start = m.index
+            for _ in range(count):
+                m.generate()
+            rows = [m.rows[i] for i in range(start, m.index)]
+            await ws.send_json(dict(phase="track", rows=rows), dumps=compact)
+
+        await track(48)
+        await ws.send_json(dict(m.snapshot(p.uid), local=True), dumps=compact)
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                break
+            if time.monotonic() - started > 1800:
+                raise ValueError("Sessiya tugadi")
+            if msg.data == "hold":
+                continue
+            batch = msg.data
+            if not 1 <= len(batch) <= 20 or set(batch) - set("012"):
+                raise ValueError("Boshqaruv xato")
+            if (steps + len(batch)) * STEP > time.monotonic() - started + .35:
+                raise ValueError("O‘yin vaqtini tekshirib bo‘lmadi")
+            for action in batch:
+                lane = int(action)
+                if abs(lane - p.lane) > 1:
+                    raise ValueError("Yo‘lak xato")
+                p.steer(lane - p.lane)
+                m.tick()
+                steps += 1
+                if m.phase == "end":
+                    self.record(m, p)
+                    await ws.send_json(m.snapshot(p.uid), dumps=compact)
+                    return
+            if m.index - p.next_row <= 16:
+                await track(32)
+
     async def socket(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=16384)
         await ws.prepare(request)
@@ -507,7 +548,8 @@ class Arcade:
             game.join(p)
             m = game
             self.live[uid] = m
-            if not room:
+            local = not room and mode == "solo" and data.get("local") is True
+            if not room and not local:
                 self.rooms[m.code] = m
                 self.spawn(self.run(m))
                 if mode == "solo":
@@ -525,6 +567,9 @@ class Arcade:
                     ),
                 )
             )
+            if local:
+                await self.solo_stream(ws, m, p)
+                return ws
             tx = self.spawn(self.transmit(ws, m, p))
             last = 0
             async for msg in ws:
