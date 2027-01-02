@@ -59,3 +59,23 @@ class Server(unittest.IsolatedAsyncioTestCase):
         self.assertIn('error',await self.api('open',group='test'))
         self.club.eligible.return_value=(False,'',{})
         self.assertIn('error',await self.api('move',rev=1,dir='R'))
+
+    async def test_fast_moves(self):
+        start = await self.api('open')
+        cells, score, rev = start['cells'], 0, start['rev']
+        draws = start['draws'][:]
+        for direction in 'LUDDRULR':
+            moved, points, _ = slide(cells, direction)
+            if moved == cells:
+                continue
+            draw = draws.pop(0)
+            empty = [i for i,n in enumerate(moved) if not n]
+            moved[(empty[(draw // 10) % len(empty)])] = 4 if draw % 10 == 0 else 2
+            cells, score, rev = moved, score + points, rev + 1
+        result = await self.api('move', rev=start['rev'], moves='LUDDRULR', score=99999)
+        self.assertEqual((result['cells'],result['score'],result['rev']), (cells,score,rev))
+        self.assertEqual(result['draws'][:len(draws)], draws)
+        replay = await self.api('move', rev=start['rev'], moves='LUDDRULR')
+        self.assertEqual((replay['cells'],replay['draws']), (cells,result['draws']))
+        for invalid in ['L'*33, 'UD!', [], '']:
+            self.assertIn('error', await self.api('move', rev=rev, moves=invalid))

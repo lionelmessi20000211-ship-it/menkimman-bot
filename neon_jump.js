@@ -30,7 +30,7 @@
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#030517;color:white;height:100vh;height:100dvh;display:grid;place-items:center;font:600 16px system-ui}
-main{position:relative;width:min(100vw,58dvh,540px);height:min(100dvh,213vw,1020px);overflow:hidden;background:#131036}
+main{position:relative;width:min(100vw,65dvh);height:100dvh;overflow:hidden;background:#131036}
 canvas{width:100%;height:100%;display:block}
 button{font:inherit;color:white;cursor:pointer;background:#121432ca;border:1px solid #c8dfff52;border-radius:24px;height:46px;padding:0 15px}
 button:active{transform:scale(.96)}

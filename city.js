@@ -21,7 +21,7 @@
     "Kelajak shahri",
   ];
   const name = (n) => levels[Math.log2(n)] || "Megapolis";
-  let dispose;
+  let dispose, lastSave = Promise.resolve(true);
   for (const event of ["clubexit", "close"])
     shell.addEventListener(event, () => dispose?.());
   window.openCity = () => {
@@ -73,8 +73,8 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
 <footer><button id="rank">${icon("M7 4h10v6a5 5 0 0 1-10 0ZM7 6H3q0 6 4 6M17 6h4q0 6-4 6M12 15v5M8 20h8")}Reyting</button><button id="group">${icon("M3 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M17 4q5 3 0 6M18 13q4 1 3 7")}Guruhda o‘ynash</button><button id="invite">${icon("M3 11L21 3l-4 18-6-6-4 3v-5ZM7 13l10-7-6 9")}Taklif qilish</button><button id="restart">${icon("M4 5v6h6M4 11a8 8 0 1 1 2 7")}Yangi o‘yin</button></footer></div></section>
 <section id="modal" hidden><h3></h3><p></p><ol></ol><button id="local" hidden></button><button id="yes" hidden></button><button id="resume">Orqaga</button></section></main>`;
     const $ = (id) => root.getElementById(id),
-      c = root.querySelector("canvas"),
-      g = c.getContext("2d");
+      c = root.querySelector("canvas");
+    let g = c.getContext("2d");
     const style = document.createElement("style");
     style.textContent = `#arcade.cityWide{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#081f2c;overflow:hidden;box-sizing:border-box}#arcade.cityWide>header{display:none!important}`;
     shell.append(style);
@@ -123,7 +123,10 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
       style.remove();
       shell.classList.remove("cityWide");
     };
-    g.scale(2.5, 2.5);
+    const density = Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 1));
+    c.width = 480*density;
+    c.height = 570*density;
+    g.scale(density,density);
     let active = true,
       busy = false,
       state = null,
@@ -587,6 +590,24 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
     terrain.height = c.height;
     scene();
     terrain.getContext("2d").drawImage(c, 0, 0);
+    // Reuse each building sprite across frames. Keep labels on the top layer.
+    const sprites = new Map();
+    function paint(n,x,y,scale) {
+      let img = sprites.get(n);
+      if (!img) {
+        img = document.createElement("canvas");
+        img.width = Math.ceil(112*density);
+        img.height = Math.ceil(144*density);
+        const target = g;
+        try {
+          g = img.getContext("2d");
+          g.scale(density,density);
+          building(n,56,116);
+        } finally { g = target; }
+        sprites.set(n,img);
+      }
+      g.drawImage(img,x-56*scale,y-116*scale,112*scale,144*scale);
+    }
     function draw(s, old = null, p = 1) {
       g.drawImage(terrain, 0, 0, 480, 570);
       const objects = [];
@@ -621,7 +642,7 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
         });
       }
       objects.sort((a, b) => a[2] - b[2]);
-      for (const o of objects) building(...o);
+      for (const o of objects) paint(...o);
       for (const o of objects) badge(...o);
     }
     async function api(action, extra = {}) {
@@ -632,6 +653,7 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: abort.signal,
+          keepalive: action === "move",
           body: JSON.stringify({ auth: initData, group, action, ...extra }),
         });
         if (!res.ok) throw Error();
@@ -666,18 +688,22 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
       change("restart");
     }
     $("restart").onclick = () => {
-      if (!busy)
+      if (!busy) {
+        cancelAnimationFrame(frame);
+        if (state) draw(state);
         modal(
           "Yangi shahar?",
           "Hozirgi shahar o‘chadi. Rekordingiz saqlanadi.",
           "Yangidan boshlash",
           fresh,
         );
+      }
     };
     async function board() {
       modal("Reyting", "Yuklanmoqda…");
       const id = version;
       try {
+        if (!(await sync())) throw Error("Shahar saqlanmadi. Qayta urinib ko‘ring.");
         const data = await api("board", { local });
         if (!active || id !== version) return;
         root.querySelector("p").textContent =
@@ -731,13 +757,76 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
         move(d);
       }
     }
-    async function change(action, dir) {
-      if (busy || !active) return;
-      busy = true;
-      const old = state;
-      try {
-        const s = await api(action, { dir, rev: old?.rev });
-        if (!active) return;
+    // The server supplies the draws. Send only directions, never client scores.
+    function preview(old, dir) {
+      const cells = Array(16).fill(0), paths = [];
+      let gain = 0;
+      for (let line = 0; line < 4; line++) {
+        const ids = [0,1,2,3].map(i => "LR".includes(dir) ? 4*line+i : 4*i+line);
+        if ("RD".includes(dir)) ids.reverse();
+        const src = ids.filter(i => old.cells[i]);
+        for (const dest of ids) {
+          if (!src.length) break;
+          const a = src.shift();
+          let v = old.cells[a];
+          paths.push([a,dest]);
+          if (src.length && old.cells[src[0]] === v) {
+            paths.push([src.shift(),dest]);
+            v *= 2;
+            gain += v;
+          }
+          cells[dest] = v;
+        }
+      }
+      if (cells.every((v,i) => old.cells[i] === v)) return null;
+      const [draw,...draws] = old.draws;
+      const empty = cells.flatMap((v,i) => v ? [] : [i]);
+      const spawn = empty[Math.floor(draw / 10) % empty.length];
+      cells[spawn] = draw % 10 === 0 ? 4 : 2;
+      const score = old.score + gain;
+      const over = cells.every((v,i) => v && v !== cells[i+4] && (i%4 === 3 || v !== cells[i+1]));
+      return {...old,cells,score,over,gain,paths,spawn,draws,rev:old.rev+1,best:Math.max(old.best,score)};
+    }
+    let pending = [], saving = null;
+    function sync() {
+      if (saving) return saving;
+      if (!pending.length) return Promise.resolve(true);
+      saving = (async () => {
+        while (pending.length) {
+          const count = pending.length, expected = state;
+          const payload = {rev:expected.rev-count, moves:pending.join("")};
+          let s;
+          for (let attempt=0; attempt<2; attempt++) {
+            try { s = await api("move",payload); break; }
+            catch (e) {
+              if (attempt) {
+                if (active) $("status").textContent = (e.message || "Aloqa uzildi") + " · Saqlash uchun bosing ↻";
+                return false;
+              }
+            }
+          }
+          if (s.rev !== expected.rev || s.score !== expected.score ||
+              s.cells.some((v,i) => v !== expected.cells[i])) {
+            pending = [];
+            if (active) {
+              cancelAnimationFrame(frame);
+              closeModal();
+              showState(null,s,"open");
+              $("status").textContent = "Serverdagi shahar tiklandi";
+            }
+            return false;
+          }
+          pending.splice(0,count);
+          state.draws = s.draws.slice(pending.length);
+          state.best = Math.max(state.best,s.best);
+          if (active) $("best").textContent = state.best;
+        }
+        return true;
+      })().finally(() => { saving = null; });
+      lastSave = saving;
+      return saving;
+    }
+    function showState(old,s,action) {
         state = s;
         $("score").textContent = s.score;
         $("best").textContent = s.best;
@@ -758,6 +847,8 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
           finish(old, s);
           return;
         }
+        busy = !s.draws || s.over ||
+          (Math.max(...old.cells) < 2048 && top >= 2048);
         sound(false, !!s.gain);
         const start = performance.now();
         function animate(now) {
@@ -765,12 +856,24 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
           const t =
             settings.motion === false
               ? 1
-              : Math.min(1, Math.max(0, (now - start) / 255));
+              : Math.min(1, Math.max(0, (now - start) / 125));
           draw(s, old, t);
           if (t < 1) frame = requestAnimationFrame(animate);
           else finish(old, s);
         }
         frame = requestAnimationFrame(animate);
+    }
+    async function change(action, dir) {
+      if (busy || !active) return;
+      busy = true;
+      const old = state;
+      try {
+        if (action === "open") await lastSave;
+        if (!(await sync()) || !active) { busy=false; return; }
+        const s = await api(action, { dir, rev: old?.rev });
+        if (!active) return;
+        cancelAnimationFrame(frame);
+        showState(old,s,action);
       } catch (e) {
         busy = false;
         queued = null;
@@ -781,7 +884,7 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
       }
     }
     $("status").onclick = () => {
-      if (!busy) change("open");
+      if (!busy && !saving && (!state || pending.length)) change("open");
     };
     function move(d) {
       if (!active || $("game").hidden) return;
@@ -792,10 +895,40 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
       }
       if (!state) return change("open");
       if (state.over) return finish(null, state);
-      change("move", d);
+      if (!state.draws) return change("move",d);
+      if (!state.draws.length) {
+        $("status").textContent = "Saqlanmoqda…";
+        busy = true;
+        sync().then(ok => {
+          busy = false;
+          if (ok && active) {
+            move(d);
+            if (queued && !busy) {
+              const next = queued;
+              queued = null;
+              move(next);
+            }
+          }
+        });
+        return;
+      }
+      const next = preview(state,d);
+      if (!next) {
+        $("status").textContent = "Boshqa yo‘nalishni tanlang";
+        return;
+      }
+      cancelAnimationFrame(frame);
+      pending.push(d);
+      showState(state,next,"move");
+      sync();
     }
     for (const b of root.querySelectorAll("[data-d]"))
-      b.onclick = () => move(b.dataset.d);
+    {
+      b.onpointerdown = e => {
+        if (e.isPrimary && e.button === 0) move(b.dataset.d);
+      };
+      b.onclick = e => { if (!e.detail || !window.PointerEvent) move(b.dataset.d); };
+    }
     c.onpointerdown = (e) => {
       if (!e.isPrimary) return;
       pointer = [e.clientX, e.clientY];
@@ -843,6 +976,7 @@ li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding
           encodeURIComponent("Mahalla 2048 · Kim kattaroq shahar quradi?"),
       );
     dispose = () => {
+      sync();
       leaveCity();
       active = false;
       version++;

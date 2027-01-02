@@ -657,6 +657,16 @@ body.home-view #homePanorama:after{background:linear-gradient(#03081277,transpar
 }
 #homePanel #homeAvatar{color:var(--edge);font-size:19px}
 #lobbySetupCard #joinRoomInput{font-size:16px}
+:root{--play-t:0px;--play-b:0px;--play-l:0px;--play-r:0px;--play-height:calc(100dvh - var(--play-t) - var(--play-b))}
+body.live-chat .container{box-sizing:border-box;padding:var(--play-t) var(--play-r) var(--play-b) var(--play-l)}
+#arcade.playWide[open]{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;padding:var(--play-t) var(--play-r) var(--play-b) var(--play-l)!important;overscroll-behavior:contain}
+#arcade.playWide>header,#arcade.playWide #nd{box-sizing:border-box;width:100%;max-width:620px;margin:auto;padding:8px 14px}
+#arcade.playWide.jumping>header{height:52px;padding:3px 10px}
+#arcade.playWide.jumping iframe{height:calc(var(--play-height) - 52px);max-height:none}
+#arcade.playWide.driving #nd{padding:0;max-width:none;height:100%}
+#arcade.playWide.driving #ndGame{height:100%;width:min(100%,calc(var(--play-height) * .65));margin:auto}
+#arcade.playWide.driving #asphalt{width:100%;height:100%;max-width:none}
+@media(max-height:710px){#arcade.playWide #nd #garage{max-height:60px}#arcade.playWide #nd select{margin:4px 0}#arcade.playWide #nd button{min-height:38px;margin:2px 0}}
 /* Fit the composer into the visible Telegram WebView without document scrolling. */
 body.live-chat .container{position:fixed;inset:var(--chat-top,0px) 0 auto;width:100%;margin:0 auto;max-height:var(--mk-height);overflow:hidden}
 body.live-chat #gameChatCard input:is(#chatInput,#questionInput,#guessInput){
@@ -931,6 +941,41 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       try{tg.expand()}catch(e){}
     }
 
+    // Keep the previous Telegram window state when returning to the menu.
+    const gameWindow = (() => {
+      let owned = false, restoreSwipes = false, current = "";
+      function fit() {
+        for(const side of ["top","right","bottom","left"]){
+          const px=(tg?.safeAreaInset?.[side]||0)+(tg?.contentSafeAreaInset?.[side]||0);
+          document.documentElement.style.setProperty("--play-"+side[0],
+            "max(env(safe-area-inset-"+side+",0px), "+px+"px)");
+        }
+      }
+      for(const event of ["safeAreaChanged","contentSafeAreaChanged","fullscreenChanged","viewportChanged"])
+        tg?.onEvent?.(event,fit);
+      return function setGameWindow(game) {
+        if(current===game)return;
+        current=game;
+        const arcade=document.getElementById("arcade");
+        arcade.classList.toggle("playWide",game==="nj" || game==="nd");
+        fit();
+        if(game) {
+          tg?.expand?.();
+          if(tg?.isVersionAtLeast?.("7.7") && tg.isVerticalSwipesEnabled!==false){
+            restoreSwipes=true;
+            try{tg.disableVerticalSwipes?.()}catch{}
+          }
+          if(tg?.isVersionAtLeast?.("8.0") && !tg.isFullscreen){
+            owned=true;
+            try{tg.requestFullscreen?.()}catch{}
+          }
+        } else {
+          if(owned)try{tg?.exitFullscreen?.()}catch{}
+          if(restoreSwipes)try{tg?.enableVerticalSwipes?.()}catch{}
+          owned=restoreSwipes=false;
+        }
+      };
+    })();
     const initData = tg ? (tg.initData || "") : "";
     const urlParams = new URLSearchParams(window.location.search);
     const telegramStartParam = tg && tg.initDataUnsafe ? (tg.initDataUnsafe.start_param || "") : "";
@@ -1292,7 +1337,9 @@ if(!window.Telegram || !window.Telegram.WebApp){slowBoot();throw Error("Telegram
       document.body.dataset.roomTheme = ["space","royal","library","neon","ice","detective"].includes(room?.theme) ? room.theme : "default";
       const lobbyCard = document.getElementById("lobbySetupCard");
       const activeArea = document.getElementById("activeRoomArea");
-      document.body.classList.toggle("live-chat",room?.status === "playing");
+      const playing = room?.status === "playing";
+      if(!document.getElementById("arcade").open) gameWindow(playing ? "room" : "");
+      document.body.classList.toggle("live-chat",playing);
       if(room?.status !== "playing"){if(document.body.classList.contains("roles-open"))setRolesOpen(false);document.body.classList.remove("room-menu-open","keyboard-open");}
       if(room?.status === "playing" && !document.getElementById("tab-room").classList.contains("active")) switchTab("room");
 
@@ -2339,6 +2386,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    if(!modal.open)modal.showModal();
    stopMusic();
    current=key;
+   gameWindow(key==="nd" || key==="nj" ? key : "");
    modal.classList.remove('driving','surv','solo4','jumping');
    el('cityGame').hidden=key!=='city';el('mathGame').hidden=key!=='math';el('nd').hidden=key!=='nd';el('nj').hidden=key!=='nj';
    el('clubList').hidden=!!key;el('clubBack').hidden=!key;
@@ -2347,7 +2395,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='city'?'/city.js?v=2':key==='math'?'/quick_math.js?v=5':key==='nj'?'/neon_jump.js?v=2':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='city'?'/city.js?v=3':key==='math'?'/quick_math.js?v=5':key==='nj'?'/neon_jump.js?v=3':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
@@ -2357,7 +2405,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
      delete loaded[key];el('driveLoading').textContent='Yuklanmadi. Orqaga qaytib, yana urinib ko‘ring.';
    });
  }
- modal.addEventListener('close',()=>{current='';requestScore()});
+ modal.addEventListener('close',()=>{current='';gameWindow(document.body.classList.contains('live-chat')?'room':'');requestScore()});
  el('clubOpen').onclick=()=>choose('');
  el('pickDrive').onclick=()=>choose('nd');
  el('pickCity').onclick=()=>choose('city');
