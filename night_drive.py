@@ -143,6 +143,7 @@ class Match:
         self.width = 3
         self.last_safe = 1
         self.challenge = False
+        self.auto_bonus = False
         self.powers = []
         self.last_d = 0
         self.index = 0
@@ -184,16 +185,16 @@ class Match:
         items = [[x, rng.choice(("car","van","truck","car","oncoming")), x]
                  for x in lanes[:count]]
         if self.mode == "rush":
-            bonus = {3:"shield", 9:"slow"}.get(i % 12, "coin")
+            bonus = {5:"shield", 17:"slow"}.get(i % 24, "coin")
         elif self.mode == "solo":
-            bonus = ("nitro","shield","slow","ghost","wave")[(i//3)%5] if i%3==0 else None
+            bonus = ("nitro","shield","slow","ghost","wave")[(i//9)%5] if i%9==4 else None
             if i%6==5:
                 items[0][1] = rng.choice(("cone","barrier","oil","crate"))
         else:
             options = ["nitro","shield","slow","repair"]
             if self.mode == "survival":
                 options += ["attack","bolt","fog"]*2
-            bonus = rng.choice(options) if i%4==2 else None
+            bonus = rng.choice(options) if i%9==4 else None
         if bonus:
             items.append([safe, bonus, safe])
         self.rows[i] = [int(self.last_d), items]
@@ -331,6 +332,8 @@ class Match:
                 if gap < .48:
                     if k == "repair":
                         p.hp = min(3, p.hp + 1)
+                    elif self.auto_bonus:
+                        p.timers[k] = POWER[k]
                     elif not p.item:
                         p.item = k
                     elif not p.reserve:
@@ -400,6 +403,8 @@ class Match:
                     t["hole" if k == "hole" else "slip"] = 0.55
             else:
                 p.effect("oil" if k == "attack" else k)
+                if self.auto_bonus and p.item:
+                    self.use(p)
             break
 
     def tick(self):
@@ -673,7 +678,7 @@ class Arcade:
                 await track(32)
         else:
             await track(48)
-        initial = dict(m.snapshot(p.uid), local=True, best=self.records.best(0,m.mode,p.uid))
+        initial = dict(m.snapshot(p.uid), local=True, autoBonus=m.auto_bonus, best=self.records.best(0,m.mode,p.uid))
         if m.challenge:
             initial.update(version=6 if m.width==4 else 5, rival=self.records.rival(m.group,p.uid) if m.mode=="solo" else None)
             if p.steps:
@@ -699,7 +704,7 @@ class Arcade:
             if (steps + len(batch)) * STEP > time.monotonic() - started + .35:
                 raise ValueError("O‘yin vaqtini tekshirib bo‘lmadi")
             for action in batch:
-                p.activate = int(action) >= m.width
+                p.activate = not m.auto_bonus and int(action) >= m.width
                 lane = int(action) % m.width
                 if abs(lane - p.lane) > 1:
                     raise ValueError("Yo‘lak xato")
@@ -789,10 +794,11 @@ class Arcade:
             local = not room and mode in ("solo","rush") and data.get("local") is True
             if mode == "rush" and (not local or data.get("version") != 6):
                 raise ValueError("Rush rejimini yangilang")
+            auto_bonus = data.get("autoBonus") is True
             if resume:
                 previous = self.recovery.get(uid)
                 if (not local or not previous or previous.code != resume
-                        or previous.mode != mode or previous.group != group or data.get("version") != (6 if previous.width==4 else 5)):
+                        or previous.auto_bonus != auto_bonus or previous.mode != mode or previous.group != group or data.get("version") != (6 if previous.width==4 else 5)):
                     raise ValueError("Poygani tiklash vaqti tugadi. Qayta boshlang.")
                 m = self.recovery.pop(uid)
                 p = m.players[uid]
@@ -804,8 +810,9 @@ class Arcade:
                 if room and (game.mode == "solo" or uid in game.players):
                     raise ValueError("Kirish yopiq")
                 width = 4 if data.get("version")==6 else 3
-                if room and game.width != width:
+                if room and (game.width != width or game.auto_bonus != auto_bonus):
                     raise ValueError("Ikkala o‘yinchi ham mini-appni qayta ochishi kerak.")
+                game.auto_bonus = auto_bonus
                 p.width = game.width = width
                 game.join(p)
                 m = game
