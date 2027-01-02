@@ -123,8 +123,8 @@ class MathServer(unittest.IsolatedAsyncioTestCase):
             await self.club.command(SimpleNamespace(text="/start@bot drive",
                 chat=SimpleNamespace(id=chat,type="supergroup")))
             buttons=self.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
-            self.assertEqual(len(buttons),3)
-            for (row,table,prefix) in zip(buttons,["boards","jump_boards","math_boards"],["ndg_","njg_","mathg_"]):
+            self.assertEqual(len(buttons),4)
+            for (row,table,prefix) in zip(buttons,["boards","jump_boards","math_boards","city_boards"],["ndg_","njg_","mathg_","cityg_"]):
                 token=row[0].url.split("?startapp="+prefix)[1]
                 self.assertEqual(self.club.records.db.execute(
                     f"SELECT chat FROM {table} WHERE token=?", (token,)).fetchone()[0],chat)
