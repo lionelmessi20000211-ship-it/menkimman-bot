@@ -769,6 +769,7 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 <style>
 #arcade #clubList{padding-top:18px;display:grid;gap:14px}
 #arcade #clubList button{width:100%;padding:24px 17px;text-align:left;position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(120deg,#043137,#0b1835);border:1px solid #388c9d;color:#7affdb}
+#arcade #clubList #pickCity{background:linear-gradient(115deg,#174b4d,#10253b);color:#fff4b8;border-color:#63bda1}
 #arcade #clubList #pickMath{background:linear-gradient(120deg,#633024,#29182b);border-color:#d88363;color:#ffce83}
 #arcade #clubList #pickJump{background:linear-gradient(120deg,#271b58,#111534);border-color:#7967ce;color:#c4b6ff}
 #clubList b{font:italic 900 clamp(19px,5.3vw,24px) Arial;letter-spacing:.6px}
@@ -780,7 +781,9 @@ if(!Object.hasOwn) Object.hasOwn=function(a,k){return Object.prototype.hasOwnPro
 <div id="clubList">
 <button id="pickDrive"><b>NIGHT DRIVE</b><small>4 qator · Rush 60 · Poyga</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M10 110L40 0H60L90 110" fill="#193755" stroke="#5a94b5"/><path d="M50 0V110" stroke="#fff" stroke-dasharray="12 12"/><rect x="29" y="27" rx="12" width="42" height="68" fill="#2de9aa"/><path d="M34 43Q50 36 66 43V77H34Z" fill="#051e33"/><rect x="36" y="51" width="28" height="19" rx="4" fill="#38ecae"/><path d="M34 85h10m12 0h10" stroke="#ff4d46" stroke-width="6"/></svg></button>
 <button id="pickJump"><b>NEON JUMP</b><small>Sakrash · Combo · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><path d="M8 66h36v55H8zM59 81h36v35H59z" fill="#3d346d"/><ellipse cx="26" cy="66" rx="18" ry="6" fill="#58ffda"/><ellipse cx="77" cy="81" rx="18" ry="6" fill="#ffad47"/><path d="M26 59Q53 -26 77 70" stroke="#d6c8ff" stroke-dasharray="4 5" stroke-width="2" fill="none"/><circle cx="44" cy="24" r="14" fill="#27dfbb" stroke="#adfff1" stroke-width="2"/><circle cx="40" cy="19" r="4" fill="white"/></svg></button>
-<button id="pickMath"><b>1+2=3</b><small>Tez hisob · Vaqt · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><g transform="rotate(12 50 55)"><rect x="18" y="14" width="64" height="84" rx="14" fill="#ff9467"/><rect x="24" y="19" width="52" height="31" rx="8" fill="#29182b"/><path d="M37 31v4m26-4v4m-19 4q6 6 12 0" stroke="#ffe6a4" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M26 64h48M26 82h30" stroke="#ffe6a4" stroke-dasharray="12 6" stroke-width="12"/><rect x="62" y="76" width="12" height="12" fill="#82344a"/></g></svg></button></div>
+<button id="pickMath"><b>1+2=3</b><small>Tez hisob · Vaqt · Rekord</small><svg viewBox="0 0 100 110" aria-hidden="true"><g transform="rotate(12 50 55)"><rect x="18" y="14" width="64" height="84" rx="14" fill="#ff9467"/><rect x="24" y="19" width="52" height="31" rx="8" fill="#29182b"/><path d="M37 31v4m26-4v4m-19 4q6 6 12 0" stroke="#ffe6a4" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M26 64h48M26 82h30" stroke="#ffe6a4" stroke-dasharray="12 6" stroke-width="12"/><rect x="62" y="76" width="12" height="12" fill="#82344a"/></g></svg></button>
+<button id="pickCity"><b>MAHALLA 2048</b><small>Kulbadan shahargacha</small><svg viewBox="0 0 100 110" aria-hidden="true"><path fill="#237962" d="M3 69L49 45L97 69V80L49 103L3 80Z"/><path fill="#98d678" d="M3 69L49 45L97 69L49 92Z"/><path fill="#c58b55" d="M21 48L51 63V81L21 66Z"/><path fill="#ffeac2" d="M51 63L67 31L82 47V66L51 81Z"/><path fill="#da623d" d="M14 48L34 15L68 31L49 65Z"/><path fill="#ff9b51" d="M34 15L68 31L87 50L77 48L62 33Z"/><path fill="#34555e" d="M60 76V57L70 52V72Z"/><circle cx="87" cy="60" r="10" fill="#439e76"/></svg></button></div>
+<section id="cityGame" hidden></section>
 <section id="mathGame" hidden></section>
 <div id="driveLoading" hidden></div><section id="nd" hidden></section><section id="nj" hidden></section>
 </dialog>
@@ -2337,19 +2340,19 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    stopMusic();
    current=key;
    modal.classList.remove('driving','surv','solo4','jumping');
-   el('mathGame').hidden=key!=='math';el('nd').hidden=key!=='nd';el('nj').hidden=key!=='nj';
+   el('cityGame').hidden=key!=='city';el('mathGame').hidden=key!=='math';el('nd').hidden=key!=='nd';el('nj').hidden=key!=='nj';
    el('clubList').hidden=!!key;el('clubBack').hidden=!key;
    el('driveLoading').hidden=!key;
    if(!key)return;
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='math'?'/quick_math.js?v=4':key==='nj'?'/neon_jump.js?v=2':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='city'?'/city.js?v=1':key==='math'?'/quick_math.js?v=4':key==='nj'?'/neon_jump.js?v=2':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
      el('driveLoading').hidden=true;
-     if(key==='math')window.openMath();else if(key==='nj')window.openJump(()=>choose(''));else window.openDrive()
+     if(key==='city')window.openCity();else if(key==='math')window.openMath();else if(key==='nj')window.openJump(()=>choose(''));else window.openDrive()
    }).catch(()=>{
      delete loaded[key];el('driveLoading').textContent='Yuklanmadi. Orqaga qaytib, yana urinib ko‘ring.';
    });
@@ -2357,10 +2360,12 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
  modal.addEventListener('close',()=>{current='';requestScore()});
  el('clubOpen').onclick=()=>choose('');
  el('pickDrive').onclick=()=>choose('nd');
+ el('pickCity').onclick=()=>choose('city');
  el('pickMath').onclick=()=>choose('math');
  el('pickJump').onclick=()=>choose('nj');
  el('clubBack').onclick=()=>{modal.dispatchEvent(new Event('clubexit'));choose('')};
  if(/^nd(?:[gr]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nd');
+ if(/^city(?:g_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('city');
  if(/^math(?:[gd]_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('math');
  if(/^nj(?:g_[A-Za-z0-9_-]+)?$/.test(telegramStartParam))choose('nj');
 })();
