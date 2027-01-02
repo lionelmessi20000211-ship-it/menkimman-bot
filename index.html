@@ -723,7 +723,8 @@ body.live-chat.keyboard-open #rosterCard .player-role{font-size:11px}
 #genderPrompt button[aria-pressed=true]{background:var(--edge,#63efbb);color:#081222}
 #genderPrompt section>button{width:100%;background:transparent;border:none;color:#c3ccdc}
 </style><style>
-body:has(#arcade[open]) :is(#tab-home,#tab-home *){animation-play-state:paused!important}
+body:has(#arcade[open]) :is(#tab-home,#tab-home *),body:has(#arcade[open]) #tab-home *::before,body:has(#arcade[open]) #tab-home *::after{animation-play-state:paused!important}
+body:has(#arcade[open]) #tab-home.active{visibility:hidden}
 #arcade:not([open]){display:none}
 #arcade{margin:auto;width:min(94vw,410px);max-height:94vh;max-height:94dvh;overflow:auto;padding:16px;border:1px solid var(--edge,#63efc9);border-radius:22px;background:linear-gradient(145deg,#172745,#070e1d);color:white;text-align:center;box-sizing:border-box}
 #arcade::backdrop{background:#020613dc}
@@ -2149,7 +2150,16 @@ window.visualViewport?.addEventListener('resize',syncViewport);window.addEventLi
     // Retain a periodic full refresh for accounts and disconnected clients.
     function pollDelay(){return document.hidden ? 15000 : (feed&&!failures ? 10000 : currentRoomId ? 1800 : 5000);}
     let refreshTimer;
-    function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{await safeRefresh();scheduleRefresh();},pollDelay());}
+    function scheduleRefresh(){
+      clearTimeout(refreshTimer);
+      refreshTimer=setTimeout(async()=>{
+        // Avoid rebuilding the hidden home screen while playing a standalone game.
+        if(!document.getElementById("arcade").open || currentRoomId || latestState?.room || groupId)
+          await safeRefresh();
+        scheduleRefresh();
+      },pollDelay());
+    }
+    document.getElementById("arcade").addEventListener("close",()=>{safeRefresh();scheduleRefresh()});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeed();else resumeUpdates();scheduleRefresh();});
     safeRefresh();scheduleRefresh();
   
@@ -2395,7 +2405,7 @@ document.addEventListener('visibilitychange',draw);reduce.addEventListener?.('ch
    el('driveLoading').textContent='Yuklanmoqda…';
    if(!loaded[key])loaded[key]=new Promise((resolve,reject)=>{
      const s=document.createElement('script');
-     s.src=key==='city'?'/city.js?v=3':key==='math'?'/quick_math.js?v=5':key==='nj'?'/neon_jump.js?v=3':'/night_drive.js?v=8';s.onload=resolve;s.onerror=reject;document.head.append(s);
+     s.src=key==='city'?'/city.js?v=3':key==='math'?'/quick_math.js?v=5':key==='nj'?'/neon_jump.js?v=4':'/night_drive.js?v=9';s.onload=resolve;s.onerror=reject;document.head.append(s);
    });
    loaded[key].then(()=>{
      if(!modal.open||current!==key)return;
