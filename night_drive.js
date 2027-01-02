@@ -106,14 +106,11 @@
 #nd #left:after,#nd #right:after{content:'';width:24%;height:24%;border:solid white;border-width:0 0 6px 6px;transform:translateX(17%) rotate(45deg);border-radius:3px}
 #nd #right:after{transform:translateX(-17%) rotate(225deg)}
 #nd #controls #pause{right:4%;top:2%;bottom:auto;width:max(10%,40px);border:0;border-radius:22%;background:linear-gradient(#12b6ff,#007fe4)}
-#nd #controls #power{left:42%;background:#6925abb0;width:16%}
 #arcade.driving #leave{left:39%;width:22%;height:38px;bottom:4%;font-size:13px;border-radius:20px;border-width:1px;background:#061629a8}
 #arcade.driving.surv #leave{bottom:auto;top:2%;left:auto;right:3%}
 #arcade.driving #asphalt{height:min(100vh,200vw,1000px);height:min(100dvh,200vw,1000px)}
 #arcade.driving::backdrop{background:#020817}
 #arcade.driving.solo4 #leave{top:10%;bottom:auto;right:2%;left:auto;width:18%;height:32px}
-#arcade.driving.solo4 #controls #power{font-size:13px;bottom:3%;width:21%;left:39.5%;background:#056552ed}
-#arcade.driving.solo4 #controls #power:disabled{opacity:.55;background:#0c2344}
 </style>
 <div id="ndTop"><h2>NIGHT DRIVE</h2><button id="mute" aria-label="Ovoz"></button></div>
 <div id="tip" role="status"></div>
@@ -131,7 +128,7 @@
 <button id="invite">Do‘stlarni taklif qilish</button><div id="shareRace"></div>
 <button id="go" class="primary">Boshlash</button></div>
 <div id="ndGame" hidden><canvas id="asphalt" width="600" height="1000"></canvas>
-<div class="buttons" id="controls"><button id="left" aria-label="Chapga"></button><button id="power">—</button><button id="pause" aria-label="Pauza yoki davom etish">Ⅱ</button><button id="right" aria-label="O‘ngga"></button></div></div>
+<div class="buttons" id="controls"><button id="left" aria-label="Chapga"></button><button id="pause" aria-label="Pauza yoki davom etish">Ⅱ</button><button id="right" aria-label="O‘ngga"></button></div></div>
 <div id="ndEnd" hidden><h3 id="summary"></h3><div id="podium"></div><button class="primary" id="again">Yana o‘ynash</button></div>
 <div id="ndBoard" hidden><h3 id="rankHead"></h3><div class="buttons"><button id="globalRank">Umumiy</button><button id="groupRank">Guruh</button></div><p id="myRank"></p><div id="table" class="list"></div></div>
 <button id="leave">← Night Drive</button>`;
@@ -192,6 +189,7 @@
       ws = null;
     }
     cancelAnimationFrame(frame);
+    frame = 0;
     state = null;
     phase = "";
     sound(0);
@@ -208,10 +206,10 @@
       ? "Mashinani tanlang va do‘stlaringizga qo‘shiling."
       : {
           rush: "60 soniya · To‘qnashuv −3 s. Tanga yig‘ing, qalqon va sekinlatish avtomatik ishlaydi. Yo‘lning chap yoki o‘ng tomonini bosing.",
-          solo: "Bonusni oling va pastdagi tugma bilan ishlating. Ikkinchi bonus zaxirada saqlanadi.",
+          solo: "Bonusni oling — u darhol ishga tushadi. Yo‘l chetlarini bosib yo‘lakni almashtiring.",
           race: "2–6 kishi. Bir xil yo‘lda eng uzoqqa borgan g‘olib.",
           survival:
-            "2–8 kishi. Moy, chaqmoq va tumandan foydalaning. Oxirgi qolgan g‘olib.",
+            "2–8 kishi. Moy, chaqmoq va tuman avtomatik ishlaydi. Oxirgi qolgan g‘olib.",
         }[mode];
     if (single() && !invite) getBest();
     else $("personal").textContent = "";
@@ -366,7 +364,7 @@
       (me.item && me.item !== prev.item) ||
       me.fx.some(
         (k) =>
-          ["nitro", "slow", "double", "shield"].includes(k) &&
+          ["nitro", "slow", "double", "shield", "ghost", "wave"].includes(k) &&
           !prev.fx.includes(k),
       )
     ) {
@@ -393,10 +391,6 @@
   }
   function localInput(cmd) {
     if (!solo || solo.done) return;
-    if (cmd === "use" && !solo.pause && solo.item) {
-      solo.use = true;
-      return;
-    }
     if (cmd === "pause") {
       if (solo.pause) audioStart();
       solo.pause = !solo.pause;
@@ -413,10 +407,8 @@
       challenge: true,
       penalty: 0,
       coins: 0,
-      reserve: "",
       rival: initial.rival,
       beat: 0,
-      held: "",
       item: "",
       combo: 0,
       life: 0,
@@ -439,7 +431,8 @@
       solo.time = performance.now();
       display({ ...initial, phase: "run", pause: true });
     } else display({ ...initial, phase: "count", count: 1 });
-    localTimer = setInterval(pump, 25);
+    // Visible frames advance physics. Keep the socket alive in background tabs.
+    localTimer = setInterval(() => { if (document.hidden) pump(); }, 5000);
   }
   function pump() {
     const a = solo,
@@ -461,7 +454,8 @@
       return;
     }
     if (now - a.time < 50) return;
-    if (now - a.time > 250) a.time = now - 50;
+    // Bound recovery work to five ticks per frame, without skipping collisions.
+    if (now - a.time > 250) a.time = now - 250;
     while (now - a.time >= 50 && course.length && !a.done) {
       a.time += 50;
       advanceSolo(a);
@@ -497,17 +491,10 @@
     const t = a.fx;
     if (!t.slip) a.lane += Math.sign(a.goal - a.lane);
     const power = { nitro: 5, shield: 30, slow: 8, ghost: 7, wave: 3 };
-    const use = a.use && a.item;
-    a.batch += a.lane + (use ? 4 : 0);
-    a.use = false;
+    a.batch += a.lane;
     for (const k in t) {
       if (t[k] > 0.05) t[k] -= 0.05;
       else delete t[k];
-    }
-    if (use) {
-      t[a.item] = power[a.item];
-      a.item = a.reserve;
-      a.reserve = "";
     }
     let v = Math.min(170, 116 + Math.floor(a.d / 180) * 9);
     if (t.nitro) v *= 1.28;
@@ -548,13 +535,9 @@
         if (k in power || k === "repair") {
           if (gap < 0.48) {
             if (k === "repair") a.hp = Math.min(3, a.hp + 1);
-            else if (!a.item) a.item = k;
-            else if (!a.reserve) {
-              a.reserve = k;
-              notice("Zaxiraga olindi");
-            } else {
-              notice("Bonus joylari to‘la");
-              continue;
+            else {
+              t[k] = power[k];
+              notice(names[k] + " · " + power[k] + " s");
             }
             a.picked = [at, x];
           }
@@ -660,6 +643,7 @@
           local: true,
           resume,
           version: 6,
+          autoBonus: true,
           board,
           mode,
           join: board ? "" : invite,
@@ -704,7 +688,7 @@
         return;
       }
       if (s.local) {
-        if (s.version !== 6) {
+        if (s.version !== 6 || !s.autoBonus) {
           home("Serverni yangilang va o‘yinni qayta oching.");
           return;
         }
@@ -838,7 +822,7 @@
         ]),
       );
     } else {
-      if (changed) {
+      if (changed && !(solo && phase === "run" && frame)) {
         pausedFrame = false;
         viewId = null;
         lastTime = 0;
@@ -849,12 +833,6 @@
       if (controlsChanged) {
         $("pause").hidden = !single();
         $("pause").textContent = s.pause ? "▶" : "Ⅱ";
-        $("power").hidden =
-          mode === "rush" || (mode !== "survival" && !solo?.challenge);
-        $("power").disabled = !me.item;
-        $("power").textContent = solo?.challenge
-          ? names[me.item] || "Bonus"
-          : icons[me.item] || "—";
       }
       sound(phase === "run" && me.hp && !s.pause ? me.speed : 0);
     }
@@ -892,7 +870,7 @@
     go: "start",
     left: "L",
     right: "R",
-    power: "use",
+
     pause: "pause",
   })) {
     const btn = $(id);
@@ -1209,6 +1187,13 @@
       );
     }
   });
+  // Reuse the surface texture instead of drawing 3200 specks on every weather change.
+  const grain = texture(600,740,c => {
+    for(let i=0;i<3200;i++) {
+      c.fillStyle = rnd() > .4 ? "#b2def709" : "#02091b15";
+      c.fillRect(rnd()*600,rnd()*740,1+rnd()*6,1);
+    }
+  });
   let tile,
     weather = -1;
   function street(d, ts) {
@@ -1234,15 +1219,7 @@
           grad(c, 53, 0, 547, 0, "#020813", col, col, col, col, col, "#020813"),
         );
         for (const x of [50, 543]) box(c, x, 0, 7, 740, "#8393a7");
-        for (let i = 0; i < 3200; i++)
-          box(
-            c,
-            rnd() * 600,
-            rnd() * 740,
-            1 + rnd() * 6,
-            1,
-            rnd() > 0.4 ? "#b2def709" : "#02091b15",
-          );
+        c.drawImage(grain,0,0);
         for (let x = 103; x < 545; x += 158)
           for (const offset of [0, 66]) {
             const a = x + offset;
@@ -1338,11 +1315,6 @@
       tone(92, 46, 0.24, 0.21);
       a.beat = a.steps + 14;
     }
-    if (a.item !== a.held) {
-      if (a.item) tone(620, 1190, 0.18, 0.12);
-      else hiss(600, 0.18, 0.3);
-      a.held = a.item;
-    }
   }
   function raceEffects(a, x, y) {
     const t = a.steps;
@@ -1407,20 +1379,10 @@
         grad(g, 0, 0, 600, 0, r, "#ff001100", "#ff001100", "#ff001100", r),
       );
     }
-    let tip = a.tunnel
-      ? "TUNNEL"
-      : a.item
-        ? names[a.item] + " tayyor · pastda bosing"
-        : a.steps < 60
-          ? "Nitroni oling"
-          : a.combo
-            ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo]
-            : "Yaqin o‘ting · combo yig‘ing";
-    if (mode === "rush")
-      tip = a.fx.shield ? "Qalqon faol" : "Tangalarni ketma-ket oling";
-    if (a.reserve)
-      label(g, "Zaxira · " + names[a.reserve], 300, 790, 19, "#9effdf");
-    if (a.item === "nitro" && a.steps < 68) tip = "Nitroni bosing!";
+    let tip = a.tunnel ? "TUNNEL" :
+      a.combo ? "COMBO ×" + [1, 2, 3, 5, 10][a.combo] : "Yaqin o‘ting · combo yig‘ing";
+    if (mode === "rush") tip = "Tangalarni ketma-ket oling";
+    if (a.fx.shield) tip = "Qalqon faol";
     if (a.fx.ghost) tip = "Arvoh · " + Math.ceil(a.fx.ghost) + " s";
     if (a.fx.wave) tip = "Zarba · " + Math.ceil(a.fx.wave) + " s";
     if (a.fx.slow) tip = "Sekinlatish · " + Math.ceil(a.fx.slow) + " s";
@@ -1593,16 +1555,22 @@
   function render() {
     if (!state || !shell.open) return;
     frame = requestAnimationFrame(render);
+    if (solo && !document.hidden) pump();
     const s = state,
       p = s.players.find((q) => q.id === s.view),
       me = s.players.find((q) => q.id === s.me),
       ts = performance.now();
     if (document.hidden || (s.pause && pausedFrame)) return;
     const elapsed = ts - lastTime;
-    if (elapsed < (lowPower ? 30 : 15)) return;
+    if (elapsed < (lowPower ? 30 : 14)) return;
     if (!lowPower && !s.pause && elapsed < 200) {
       slowFrames = Math.max(0, slowFrames + (elapsed > 38 ? 2 : -1));
-      if (slowFrames >= 22) lowPower = true;
+      if (slowFrames >= 12) {
+        lowPower = true;
+        road.width = 360;
+        road.height = 600;
+        g.setTransform(.6, 0, 0, .6, 0, 0);
+      }
     }
     pausedFrame = s.pause;
     lastTime = ts;
@@ -1738,7 +1706,7 @@
       }
     }
     if (snow)
-      for (let i = 0; i < 100; i++)
+      for (let i = 0; i < (lowPower ? 22 : small ? 52 : 100); i++)
         circle(
           g,
           (i * 137 + 8 * Math.cos(ts / 830 + i)) % 600,
