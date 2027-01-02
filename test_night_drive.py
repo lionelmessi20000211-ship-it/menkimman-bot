@@ -434,3 +434,41 @@ class FourLaneTests(unittest.TestCase):
         db.save(0,'rush',p)
         self.assertEqual(db.best(0,'rush',4),int(p.score))
         self.assertEqual(db.best(0,'solo',4),0)
+
+class AutomaticBonusTests(unittest.TestCase):
+    def test_immediate_effects_and_expiry(self):
+        m = Match("solo")
+        m.width, m.challenge, m.auto_bonus = 4, True, True
+        for kind, seconds in (("nitro",5),("shield",30),("slow",8),("ghost",7),("wave",3)):
+            p = player(1)
+            m.challenge_row(p, [[2,kind,2]])
+            self.assertNotIn(kind,p.timers)
+            m.challenge_row(p, [[1,kind,1]])
+            self.assertEqual(p.timers[kind],seconds)
+            self.assertEqual((p.item,p.reserve),("",""))
+            for _ in range(20*seconds+1):
+                m.advance(p)
+            self.assertNotIn(kind,p.timers)
+
+    def test_spacing(self):
+        for mode in ("solo","rush","race","survival"):
+            m = Match(mode)
+            m.width, m.auto_bonus = 4, True
+            rows = []
+            for i in range(120):
+                m.generate()
+                if any(k in ("nitro","slow","ghost","wave","shield","repair","bolt","attack","fog") for _,k,_ in m.rows[i][1]):
+                    rows.append(i)
+            self.assertGreaterEqual(len(rows), 9)
+            self.assertEqual(set(b-a for a,b in zip(rows,rows[1:])), {12 if mode=="rush" else 9})
+
+    def test_survival_automatic(self):
+        m = Match("survival")
+        a,b=player(1),player(2)
+        m.join(a)
+        m.join(b)
+        m.phase,m.auto_bonus = "run",True
+        m.rows[0] = [0,[[1,"bolt",1]]]
+        m.advance(a)
+        self.assertEqual(a.item,"")
+        self.assertEqual(b.timers["bolt"],2)
