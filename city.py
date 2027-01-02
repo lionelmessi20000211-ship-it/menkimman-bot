@@ -50,6 +50,8 @@ class City:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS city_boards(
               chat INTEGER PRIMARY KEY, token TEXT UNIQUE, message INTEGER);
+            CREATE TABLE IF NOT EXISTS city_draws(
+              scope INTEGER, uid INTEGER, draws TEXT, PRIMARY KEY(scope,uid));
             CREATE TABLE IF NOT EXISTS city_games(
               scope INTEGER, uid INTEGER, cells TEXT, score INTEGER, revision INTEGER,
               PRIMARY KEY(scope,uid));
@@ -90,13 +92,23 @@ class City:
             scope = group if data.get('local') else 0
             return web.json_response(dict(top=self.club.records.top(scope,'city'),
                                           own=self.club.records.best(scope,'city',uid)))
-        if action == 'move' and data.get('dir') not in ('L','R','U','D'):
+        directions = data.get('moves', data.get('dir'))
+        if action == 'move' and (not isinstance(directions, str) or
+                not 1 <= len(directions) <= 32 or any(d not in 'LRUD' for d in directions)):
             return web.json_response(dict(error="Yo‘nalish noto‘g‘ri."))
         db = self.db
         base = await self.club.link()
         with db:
             row = db.execute('SELECT cells,score,revision FROM city_games WHERE scope=? AND uid=?',
                              (group,uid)).fetchone()
+            # Persist upcoming draws with the board so retries and other devices agree.
+            deck = db.execute('SELECT draws FROM city_draws WHERE scope=? AND uid=?',
+                              (group,uid)).fetchone()
+            draws = json.loads(deck[0]) if row and deck else []
+            def refill():
+                while len(draws) < 32:
+                    draws.append(secrets.randbelow(10000000))
+            refill()
             paths, gain, spawn = [], 0, -1
             if not row:
                 cells, score, rev = new_board(), 0, 1
@@ -106,13 +118,23 @@ class City:
                     if action == 'restart':
                         cells, score, rev = new_board(), 0, rev+1
                     elif action == 'move':
-                        moved, gain, paths = slide(cells, data['dir'])
-                        if moved != cells:
-                            spawn = secrets.choice([i for i,n in enumerate(moved) if not n])
-                            moved[spawn] = 4 if secrets.randbelow(10)==0 else 2
-                            cells, score, rev = moved, score+gain, rev+1
-                        else:
-                            paths = []
+                        for direction in directions:
+                            moved, points, paths = slide(cells, direction)
+                            if moved == cells:
+                                paths = []
+                                continue
+                            draw = draws.pop(0)
+                            empty = [i for i,n in enumerate(moved) if not n]
+                            spawn = empty[(draw // 10) % len(empty)]
+                            moved[spawn] = 4 if draw % 10 == 0 else 2
+                            gain += points
+                            cells, score, rev = moved, score+points, rev+1
+            if not deck or not row or rev != row[2]:
+                if action == 'restart' and row and rev != row[2]:
+                    draws.clear()
+                refill()
+                db.execute('INSERT OR REPLACE INTO city_draws VALUES(?,?,?)',
+                           (group,uid,json.dumps(draws)))
             if not row or rev != row[2]:
                 db.execute('INSERT OR REPLACE INTO city_games VALUES(?,?,?,?,?)',
                            (group,uid,json.dumps(cells),score,rev))
@@ -122,7 +144,7 @@ class City:
                             ON CONFLICT(scope,mode,uid) DO UPDATE SET score=excluded.score,name=excluded.name
                             WHERE excluded.score>scores.score""",
                             (scope,'city',uid,' '.join(user['full_name'].split())[:24],score))
-        return web.json_response(dict(cells=cells, score=score, rev=rev, gain=gain, paths=paths,
+        return web.json_response(dict(cells=cells, draws=draws, score=score, rev=rev, gain=gain, paths=paths,
             spawn=spawn, over=finished(cells), best=self.club.records.best(0,'city',uid),base=base))
 
     def install(self, app):
