@@ -59,7 +59,13 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
       b = sky.getContext("2d");
     sky.width = 440;
     sky.height = 820;
-    g.scale(2, 2);
+    let lite = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+    function resolution(scale) {
+      c.width = 440 * scale;
+      c.height = 820 * scale;
+      g.setTransform(scale,0,0,scale,0,0);
+    }
+    resolution(lite ? 1.25 : 1.75);
     const pi = Math.PI,
       clamp = (x, a = 0, z = 1) => Math.min(z, Math.max(a, x)),
       rand = (a, z) => a + Math.random() * (z - a);
@@ -115,7 +121,7 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
       g.textAlign = "center";
       g.fillStyle = col;
       g.shadowColor = "#040620";
-      g.shadowBlur = 8;
+      g.shadowBlur = lite ? 0 : 6;
       g.fillText(str, x, y);
       g.shadowBlur = 0;
     }
@@ -476,6 +482,8 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
       $("panel").hidden = true;
       $("pause").hidden = false;
       last = Math.ceil(performance.now());
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(frame);
       tone(510);
     }
     function pause() {
@@ -825,7 +833,13 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
         );
       if (fall) text(reason, 220, 749, 19, "#ffadbd");
     }
+    let lag = 0;
     function frame(now) {
+      if (disposed || mode !== "play") return;
+      if (!lite) {
+        lag = Math.max(0,lag + (now-last > 36 ? 2 : -1));
+        if (lag >= 12) { lite = true; resolution(1.25); }
+      }
       let dt = clamp((Math.floor(now) - Math.floor(last)) / 1000, 0, 0.06);
       last = now;
       if (mode === "play") {
@@ -836,7 +850,6 @@ h2{font-size:clamp(19px,3.2vh,28px);margin:0}p{font-size:clamp(13px,1.9vh,16px);
     }
     menu();
     draw();
-    raf = requestAnimationFrame(frame);
 
     return () => {
       disposed = true;
