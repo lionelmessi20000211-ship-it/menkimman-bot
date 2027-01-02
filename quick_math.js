@@ -37,49 +37,68 @@
   window.openMath = () => {
     dispose?.();
     root.innerHTML = `<style>
- *{box-sizing:border-box} [hidden]{display:none!important}
- main{margin-top:12px;background:radial-gradient(ellipse at top,#512639,transparent 70%),#201524;border-radius:20px;padding:18px 14px;color:#fff6e7;font:600 14px system-ui;user-select:none}
- nav,footer,li{display:flex;gap:8px;align-items:center;justify-content:space-between}
- nav{color:#eac4bc;font-size:13px}strong{font-size:20px;color:#ffcf76}
- article{display:grid;justify-items:center;align-content:center;min-height:clamp(165px,33dvh,300px)}
- svg{height:clamp(62px,14dvh,115px);filter:drop-shadow(0px 7px 0px #170f1d)}
- h2{font:900 clamp(31px,9vw,44px) Arial;margin:12px 0 0;letter-spacing:-1px}
- p{color:#efd3d2;line-height:1.5;margin:8px auto;max-width:265px}
- button{border-radius:14px;border:1px solid #825264;background:#3f263b;color:inherit;font:700 15px system-ui;min-height:46px;cursor:pointer;touch-action:manipulation;width:100%}
- button:active{transform:translateY(2px)}button:disabled{opacity:.65}
- #go,#keys button{background:#ffc56e;border:0;color:#36192b;box-shadow:0 4px #bf663c;font-size:19px;min-height:51px}
- footer{margin-top:16px}
- #keys{display:grid;gap:12px;padding-bottom:6px}
- #keys button{font:900 28px Arial;background:linear-gradient(90deg,#ffd47d var(--left),#fff1da var(--left))}
- #keys button.hit{background:#80f1c8;box-shadow:0 4px #268a79}
- #clock{height:6px;background:#614050;border-radius:4px;overflow:hidden;margin:15px 0}
- #bar{height:100%;background:#80f1c8;transform-origin:left}
- ol{list-style:none;margin:12px 0;padding:0;max-height:38dvh;overflow:auto}
- li{padding:9px;border-bottom:1px solid #704258;overflow-wrap:anywhere;text-align:left}
- #status{color:#ffd597;font-size:13px}#status:empty{display:none}
- @media(max-height:570px){article{min-height:110px}svg{display:none}main{padding:10px}}
- #duel,#find,#ready,#invite,#again{background:#92f0d9;color:#1e2131;font-weight:900;margin-top:12px}
- #duelPanel{padding:10px 0}#duelPanel button{margin-top:12px}
- #versus{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
- #versus div{min-width:0;padding:12px 5px;background:#331f36;border-radius:15px;color:#96f8db}
- #versus div:last-child{color:#ffbb83}
+ *{box-sizing:border-box}[hidden]{display:none!important}
+ main{flex:1;width:100%;margin:0 auto;padding:8px clamp(14px,5vw,30px) 16px;max-width:650px;display:flex;flex-direction:column;color:#fff;font:650 15px system-ui;user-select:none;container-type:inline-size}
+ nav,footer,li{display:flex;gap:10px;align-items:center;justify-content:space-between}
+ nav{background:#191638c9;border:1px solid #a6a4ff33;border-radius:20px;padding:10px 0}
+ nav span{width:50%;color:#ccc6ee;font-size:12px;letter-spacing:1.3px;text-transform:uppercase}
+ nav span+span{border-left:1px solid #ffffff24}
+ strong{display:block;font-size:clamp(22px,4vh,34px);color:#73f8dc;line-height:1.2;font-variant-numeric:tabular-nums}
+ #best{color:#ffce67}
+ #game,#duelPanel,article,#board{display:flex;flex-direction:column;justify-content:center;flex:1}
+ article{align-items:center;padding:10px 0}
+ .art{position:relative;width:100%;height:clamp(50px,calc(55dvh - 345px),225px);display:grid;place-items:center;background:radial-gradient(ellipse closest-side,#7d55ff77,transparent)}
+ svg{position:absolute;height:100%;width:100%;overflow:visible;filter:drop-shadow(0 9px 14px #09062e99)}
+ @media(prefers-reduced-motion:no-preference){.art svg{animation:bob 4s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-5px) rotate(3deg)}}}
+ h2{font:900 38px/1.1 Arial;margin:12px 0 0;letter-spacing:-1px;overflow-wrap:anywhere}
+ #sum,#dTitle.equation{font-size:8vw;font-size:clamp(20px,var(--size,22cqw),116px);letter-spacing:-.04em;white-space:nowrap;text-shadow:0 5px 0 #492d8f,0 0 28px #9e76ff80}
+ p{color:#d9d5fb;line-height:1.48;margin:12px auto;max-width:340px;text-wrap:balance}
+ button{border-radius:18px;border:1px solid #9f91ff55;background:#29244e;color:inherit;font:750 16px system-ui;min-height:48px;cursor:pointer;touch-action:manipulation;width:100%;padding:6px;transition:transform .1s}
+ button:active{transform:translateY(3px) scale(.98)}button:disabled{opacity:.7}
+ #play{padding-bottom:clamp(4px,4dvh,50px)}
+ #menu,#duelPanel{gap:12px}#menu{display:grid}
+ #go,#duel,#find,#ready,#invite,#again,#rev,#teamPlay,#create{background:linear-gradient(#ffdf84,#ffb64e);border:none;color:#341c29;box-shadow:0 4px #bf602d,inset 0 2px #fff7;font-size:clamp(16px,2.6vh,21px);min-height:clamp(48px,7.5dvh,72px);font-weight:850}
+ #duel,#create{background:linear-gradient(#90ffe6,#41d9c5);color:#092e39;box-shadow:0 4px #158e8d,inset 0 2px #fff7}
+ #teamPlay{background:linear-gradient(#957aff,#7050e8);color:white;box-shadow:0 4px #462cad,inset 0 2px #fff5}
+ footer{margin-top:4px}footer button{font-size:14px}
+ #keys,#dKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,3vw,16px);padding-bottom:8px}
+ #keys button,#dKeys button{font:900 40px Arial;font:900 clamp(38px,16cqw,84px) Arial;color:#211934;background:linear-gradient(#ffe096,#ffb846);border:0;box-shadow:inset 0 3px #fff8,0 6px #bb602c;min-height:clamp(74px,17dvh,165px);border-radius:24px}
+ :is(#keys,#dKeys) button:nth-child(2){background:linear-gradient(#a0ffe7,#37d8c8);box-shadow:inset 0 3px #fff8,0 6px #147c86}
+ :is(#keys,#dKeys) button:nth-child(3){background:linear-gradient(#dfc4ff,#ac8aff);box-shadow:inset 0 3px #fff8,0 6px #6747b9}
+ :is(#keys,#dKeys) button:is(.hit,.chosen){outline:3px solid white;opacity:1;transform:translateY(4px);filter:brightness(1.2)}
+ #clock,#dBar{height:10px;background:#393161;border-radius:12px;overflow:hidden;margin:0 0 18px}
+ #bar,#dFill{height:100%;background:#80f1c8;transform-origin:left}
+ #versus{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+ #versus div{min-width:0;padding:10px 5px;background:#193749;border-radius:18px;color:#96f8db}
+ #versus div:last-child{color:#ffcf80;background:#432540}
  #versus span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #versus b{font-size:30px}#dTitle{font-size:clamp(24px,7.2vw,36px);margin-top:24px}
- #dBar{height:7px;background:#72405b;overflow:hidden;border-radius:6px;margin:18px auto 4px}
- #dFill{height:100%;background:#87efd6;transform-origin:left}
- #dKeys button{display:block;background:#ffd381;color:#32192c;font-size:26px;min-height:52px}
- #dKeys .chosen{background:#84f4ce;opacity:1}
- #leave{background:transparent;border:0;color:#eabfb9}
- #teamPlay{margin-top:12px;background:#51354a;border-color:#ca8066;color:#ffdc9f}
- #menu footer{margin-top:10px}
- #versus small{color:#ff8292;font-size:17px;display:block;letter-spacing:3px}
- #rev{background:#ffc56e;color:#301524}
- #dTitle{overflow-wrap:anywhere}
- @media(max-height:760px){article{min-height:140px}svg{height:70px}h2{margin-top:6px}main{padding:12px}}
+ #versus b{font-size:30px}#versus small{color:#ff8292;font-size:17px;display:block;letter-spacing:3px}
+ #leave{background:transparent;color:#c6bcec;border:none}
+ #duelPanel.live #dTitle{margin-top:auto}#duelPanel.live #dDesc{margin-bottom:auto}
+ #status{color:#ffdd99;font-size:13px;margin:6px auto}#status:empty{display:none}
+ ol{list-style:none;margin:12px 0;padding:0;max-height:38dvh;overflow:auto}
+ li{padding:9px;border-bottom:1px solid #ffffff20;overflow-wrap:anywhere;text-align:left}
+ li b{color:#ffcf76}
+ @media(max-height:760px){.art{height:clamp(30px,calc(100dvh - 590px),110px)}#menu,#play{padding-bottom:0}#menu,#duelPanel{gap:9px}p{margin:7px auto;font-size:14px}nav{padding:5px}#sum{font-size:min(var(--size,17cqw),14dvh)}}
+ @media(max-height:625px){.art{display:none}main{padding-block:3px 10px}#duelPanel{gap:5px}h2{margin-top:4px}#versus div{padding:3px}#dBar{margin-bottom:5px}#versus b{font-size:22px}}
+ @media(orientation:landscape) and (max-height:620px){
+ main{max-width:1000px;padding:4px 16px 10px}#game{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:center}
+ nav strong{display:inline;margin-left:10px}.art{display:none}#sum,#dTitle.equation{font-size:min(calc(var(--size,20cqw)*.48),18dvh)}
+ #menu{gap:7px}#menu button,footer button,#duelPanel>button{min-height:36px;font-size:14px;border-radius:12px}
+ :is(#keys,#dKeys) button{font-size:9dvh;border-radius:16px}#keys,#dKeys{gap:8px}
+ #duelPanel.live{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto;align-items:center;column-gap:18px}
+ #versus{grid-area:1/1}#dTitle{margin:0}#dDesc{margin:4px auto}#dBar{grid-area:1/2;margin:0}#dKeys{grid-area:2/2}#leave{grid-area:3/2}
+ #duelPanel.live #dTitle,#duelPanel.live #dDesc{margin:auto}
+ }
  </style>
  <main><nav><span>Ball <strong id="score">0</strong></span><span>Rekord <strong id="best">…</strong></span></nav>
  <section id="game"><article>
- <svg viewBox="0 0 140 120" aria-hidden="true"><g stroke="#160e20" stroke-width="5" stroke-linejoin="round"><path d="M37 71Q9 85 10 48M103 71Q131 85 130 48" stroke="#ff976a" fill="none"/><rect x="28" y="6" width="84" height="108" rx="18" fill="#f48a60"/><rect x="29" y="6" width="82" height="99" rx="16" fill="#ffbc72"/><rect x="38" y="17" width="64" height="37" rx="10" fill="#331f36"/><path id="face" d="M52 30v6m36-6v6M63 38q7 9 14 0" stroke-linecap="round" stroke="#9ffae1" fill="none"/><path d="M41 68h59m-59 20h40" stroke-width="13" stroke-dasharray="15 7"/><rect x="85" y="81" width="15" height="14" rx="4" fill="#88efd0" stroke-width="3"/></g></svg>
+ <div class="art"><svg viewBox="-85 -10 310 140" aria-hidden="true"><g transform="rotate(-12 70 60)">
+ <ellipse cx="70" cy="60" rx="134" ry="43" fill="none" stroke="#aca4ff77" stroke-width="1.5"/>
+ <circle cx="-47" cy="39" r="5" fill="#ffba67"/><circle cx="191" cy="79" r="4" fill="#87ffdf"/></g>
+ <path d="M-48 72h24m-12-12v24M163 18h23" stroke="#6affdf" stroke-width="7" stroke-linecap="round"/>
+ <path d="M-3 4l-3 9-9 3 9 3 3 9 3-9 9-3-9-3zM161 77l-4 11-11 4 11 4 4 11 4-11 11-4-11-4z" fill="#ffe48b"/>
+ <g transform="rotate(-7 70 60)" stroke="#160e20" stroke-width="5" stroke-linejoin="round"><path d="M37 71Q9 85 10 48M103 71Q131 85 130 48" stroke="#ff976a" fill="none"/><rect x="28" y="6" width="84" height="108" rx="18" fill="#f48a60"/><rect x="29" y="6" width="82" height="99" rx="16" fill="#ffbc72"/><rect x="38" y="17" width="64" height="37" rx="10" fill="#331f36"/><path id="face" d="M52 30v6m36-6v6M63 38q7 9 14 0" stroke-linecap="round" stroke="#9ffae1" fill="none"/><path d="M41 68h59m-59 20h40" stroke-width="13" stroke-dasharray="15 7"/><rect x="85" y="81" width="15" height="14" rx="4" fill="#88efd0" stroke-width="3"/></g></svg></div>
  <h2 id="sum">1+2=3</h2><p id="hint">Vaqt tugamasidan 1, 2 yoki 3 ni tanlang. Tezroq javobga ko‘proq ball!</p></article>
  <div id="play" hidden><div id="clock"><div id="bar"></div></div><div id="keys"><button>1</button><button>2</button><button>3</button></div></div>
  <section id="menu"><button id="go">Yakka o‘ynash</button><button id="duel">Duel · 1 × 1</button><button id="teamPlay">Guruhda o‘ynash</button><footer><button id="rank">Reyting</button><button id="share">Taklif qilish</button></footer></section></section>
@@ -94,6 +113,63 @@
  <section id="board" hidden><h2>Reyting</h2><footer><button id="global">Umumiy</button><button id="local" hidden>Guruh</button></footer><p id="own"></p><ol></ol><p>Guruh reytingi uchun guruhda <b>/race math</b> yuboring.</p><button id="back">Qaytish</button></section>
  <p id="status" role="status"></p></main>`;
     const $ = (id) => root.getElementById(id);
+    const style = document.createElement("style");
+    style.textContent = `#arcade.mathWide{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:radial-gradient(#c7b4ff18 1px,transparent 1.5px) 0 0/22px 22px,radial-gradient(ellipse at 50% 34%,#432778,transparent 62%),linear-gradient(155deg,#171339,#0c0b21);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;box-sizing:border-box}#arcade.mathWide>header{width:min(100%,650px);margin:0 auto;padding:5px 14px;box-sizing:border-box;gap:7px}
+ #arcade.mathWide header button{background:#ffffff0e;color:#fff;border:1px solid #ffffff24;border-radius:50%;height:40px;min-height:40px;width:40px;min-width:40px;font-size:21px;box-shadow:none}
+ #arcade.mathWide #clubLabel{flex:1;font-size:0;text-align:left}
+ #arcade.mathWide #clubLabel:after{content:"1+2=3";font:bold 20px Arial;color:#ffd57e}
+ #arcade.mathWide #mathGame{flex:1 0 auto;width:100%;display:flex;flex-direction:column}
+ `;
+    shell.append(style);
+    shell.classList.add("mathWide");
+
+    const inset = () => {
+      const safe = tg?.safeAreaInset || {},
+        content = tg?.contentSafeAreaInset || {};
+      for (const side of ["top", "bottom", "left", "right"]) {
+        const n = (safe[side] || 0) + (content[side] || 0);
+        shell.style.setProperty(
+          "--math-" + side,
+          "max(env(safe-area-inset-" + side + ",0px), " + n + "px)",
+        );
+      }
+    };
+    style.textContent +=
+      "#arcade.mathWide{padding:var(--math-top) var(--math-right) var(--math-bottom) var(--math-left)}";
+    const events = [
+      "safeAreaChanged",
+      "contentSafeAreaChanged",
+      "fullscreenChanged",
+      "viewportChanged",
+    ];
+    const wasFull = tg?.isFullscreen,
+      swipes = tg?.isVerticalSwipesEnabled;
+    inset();
+    try {
+      tg?.expand?.();
+      if (tg?.isVersionAtLeast?.("7.7") && swipes !== false)
+        tg.disableVerticalSwipes?.();
+      if (tg?.isVersionAtLeast?.("8.0")) {
+        for (const e of events) tg.onEvent?.(e, inset);
+        if (!wasFull) tg.requestFullscreen?.();
+      }
+    } catch {}
+    const leaveMath = () => {
+      try {
+        for (const e of events) tg?.offEvent?.(e, inset);
+        if (!wasFull && tg?.isFullscreen) tg.exitFullscreen?.();
+        if (swipes !== false && tg?.isVersionAtLeast?.("7.7"))
+          tg.enableVerticalSwipes?.();
+      } catch {}
+      for (const side of ["top", "bottom", "left", "right"])
+        shell.style.removeProperty("--math-" + side);
+      style.remove();
+      shell.classList.remove("mathWide");
+    };
+    function equation(el, text) {
+      el.textContent = text;
+      el.style.setProperty("--size", Math.min(24, 155 / Math.max(1, text.length)) + "cqw");
+    }
     let active = true,
       run = null,
       answers = [],
@@ -225,13 +301,14 @@
       }
       $("bar").style.transform = "scaleX(" + left + ")";
       $("bar").style.background = left < 0.25 ? "#ff6067" : "#80f1c8";
-      $("keys").style.setProperty("--left", left * 100 + "%");
+
       frame = requestAnimationFrame(tick);
     }
     function next() {
       warned = false;
       q = question(run.seed, answers.length);
-      $("sum").textContent = q.text + "=?";
+      equation($("sum"), q.text + "=?");
+      root.querySelector(".art").hidden = true;
       $("hint").textContent =
         answers.length +
         1 +
@@ -273,7 +350,8 @@
       run = null;
       $("play").hidden = true;
       $("menu").hidden = false;
-      $("sum").textContent = q.text + "=" + q.total;
+      equation($("sum"), q.text + "=" + q.total);
+      root.querySelector(".art").hidden = false;
       $("hint").textContent =
         reason +
         " · " +
@@ -406,7 +484,9 @@
     function view(title, desc, buttons = []) {
       clearInterval(timer);
       round = -1;
-      $("dTitle").textContent = title;
+      $("duelPanel").classList.toggle("live", title.endsWith("=?"));
+      $("dTitle").classList.toggle("equation", title.includes("="));
+      equation($("dTitle"), title);
       $("dDesc").textContent = desc;
       $("dKeys").hidden = true;
       $("dBar").hidden = true;
@@ -640,6 +720,7 @@
     dispose = () => {
       quit();
       active = false;
+      leaveMath();
       soundButton.remove();
       if (master) master.gain.value = 0;
       audio?.close().catch(() => {});
