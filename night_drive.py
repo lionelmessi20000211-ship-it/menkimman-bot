@@ -543,6 +543,7 @@ class Arcade:
                 ("boards", "ndg_", "🚘 Night Drive"),
                 ("jump_boards", "njg_", "🟢 Neon Jump"),
                 ("math_boards", "mathg_", "🧮 1+2=3"),
+                ("city_boards", "cityg_", "🏡 Mahalla 2048"),
             ):
                 db.execute(f"INSERT OR IGNORE INTO {table} VALUES(?,?,0)",
                            (chat, secrets.token_urlsafe(12)))
@@ -907,6 +908,9 @@ class Arcade:
         from quick_math import QuickMath
         self.math = QuickMath(self)
         self.math.install(app)
+        from city import City
+        self.city = City(self)
+        self.city.install(app)
 
         async def script(request):
             return web.FileResponse(
